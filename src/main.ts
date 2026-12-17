@@ -1,0 +1,110 @@
+import type { WorkerRequest, WorkerResponse } from './chef/types';
+import factorial from './recipes/factorial.chef?raw';
+import hello from './recipes/hello.chef?raw';
+import sauce from './recipes/sauce.chef?raw';
+import shuffle from './recipes/shuffle.chef?raw';
+import sum from './recipes/sum.chef?raw';
+import { Animator } from './scene/animator';
+import { Kitchen } from './scene/kitchen';
+import './style.css';
+import { describe } from './ui/caption';
+import { Player } from './ui/player';
+import { RecipePanel } from './ui/recipePanel';
+
+const RECIPES = [
+  { label: '階乗', source: factorial },
+  { label: '合計・カウントダウン', source: sum },
+  { label: '順番の入れ替え', source: shuffle },
+  { label: 'Hello', source: hello },
+  { label: '補助レシピ', source: sauce },
+];
+
+const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+const select = $<HTMLSelectElement>('recipe');
+const playButton = $<HTMLButtonElement>('play');
+const stepButton = $<HTMLButtonElement>('step');
+const speed = $<HTMLSelectElement>('speed');
+const caption = $('caption');
+const editor = $<HTMLTextAreaElement>('editor');
+
+const panel = new RecipePanel($('panel'), $('lines'), (width) => kitchen.setInset(width));
+let worker: Worker | undefined;
+let source = '';
+let error: { message: string; line: number } | undefined;
+
+const kitchen: Kitchen = new Kitchen($('stage'), (delta) => animator.tick(delta));
+const animator = new Animator(kitchen);
+const player = new Player(
+  (event) => animator.animate(event),
+  (event, _index, fast) => {
+    panel.highlight(event.line);
+    kitchen.book.highlight(event.line);
+    caption.textContent = `${fast ? '⏩ ' : ''}${describe(event)}`;
+  },
+  () => {
+    playButton.textContent = player.playing ? '⏸ 一時停止' : '▶ 再生';
+    playButton.disabled = stepButton.disabled = player.finished;
+    // エラーは、そこまでの命令を再生し終えてから見せる
+    if (error && player.finished) showError();
+  },
+);
+
+function showError() {
+  const { message, line } = error!;
+  caption.textContent = line ? `${line}行目: ${message}` : message;
+  panel.highlight(line, true);
+  kitchen.book.highlight(line, true);
+}
+
+/** レシピを Worker で実行し直して、最初から再生できる状態にする */
+function load(next: string) {
+  source = next;
+  error = undefined;
+  worker?.terminate();
+  player.reset();
+  const title = next.trim().split('\n')[0]?.replace(/\.$/, '') ?? '';
+  animator.reset(title);
+  panel.load(next);
+  kitchen.book.load(next, title);
+  caption.textContent = '▶ を押すと調理を始めます';
+
+  worker = new Worker(new URL('./chef/worker.ts', import.meta.url), { type: 'module' });
+  worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
+    if (data.type === 'event') player.push(data.event);
+    else {
+      if (data.type === 'error') error = data;
+      player.close();
+    }
+  };
+  worker.postMessage({ source: next } satisfies WorkerRequest);
+}
+
+select.append(...RECIPES.map(({ label }, i) => new Option(label, String(i))));
+select.onchange = () => load(RECIPES[Number(select.value)].source);
+playButton.onclick = () => (player.playing ? player.pause() : player.play());
+stepButton.onclick = () => player.step();
+$('restart').onclick = () => load(source);
+speed.onchange = () => player.setSpeed(Number(speed.value));
+$('book').onclick = () => kitchen.book.toggle();
+$('toggle').onclick = () => panel.toggle();
+$('edit').onclick = () => {
+  editor.hidden = !editor.hidden;
+  $('lines').hidden = !editor.hidden;
+  $('edit').textContent = editor.hidden ? '編集' : 'この内容で実行';
+  if (!editor.hidden) editor.value = source;
+  else load(editor.value);
+};
+
+addEventListener('keydown', (event) => {
+  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+  if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (event.code === 'KeyR') kitchen.book.toggle();
+  else if (event.code === 'Escape') kitchen.book.close();
+  else if (event.code === 'Space') {
+    event.preventDefault();
+    (document.activeElement as HTMLElement | null)?.blur();
+    playButton.click();
+  } else if (event.code === 'ArrowRight') stepButton.click();
+});
+
+load(RECIPES[0].source);
