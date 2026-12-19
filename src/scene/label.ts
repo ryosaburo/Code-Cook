@@ -4,7 +4,7 @@ export type Label = THREE.Sprite & { setText(text: string): void };
 
 /** キャンバスに文字を描いて、常にカメラを向く板にする */
 export function createLabel(text = '', options: { height?: number; color?: string; bg?: string } = {}): Label {
-  const { height = 0.34, color = '#3b2a1a', bg = 'rgba(255,250,240,0.92)' } = options;
+  const { height = 0.34, color = '#fdf6e6', bg = 'rgba(18,40,35,0.92)' } = options;
   const canvas = document.createElement('canvas');
   const material = new THREE.SpriteMaterial({ transparent: true, depthTest: false });
   const sprite = new THREE.Sprite(material) as unknown as Label;
@@ -21,8 +21,11 @@ export function createLabel(text = '', options: { height?: number; color?: strin
     canvas.height = 68;
     ctx.fillStyle = bg;
     ctx.beginPath();
-    ctx.roundRect(0, 0, canvas.width, canvas.height, 18);
+    ctx.roundRect(2, 2, canvas.width - 4, canvas.height - 4, 10);
     ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#d9a648';
+    ctx.stroke();
     ctx.font = font;
     ctx.fillStyle = color;
     ctx.textAlign = 'center';

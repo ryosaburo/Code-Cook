@@ -24,6 +24,8 @@ const KEYS: Record<string, 'left' | 'right' | 'up' | 'down'> = {
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
 };
 
+const TURN = 2.6; // 向きを変える速さ(ラジアン/秒)
+
 /** キー入力で料理人を歩かせる */
 export class Walker {
   private readonly keys = new Set<string>();
@@ -44,25 +46,21 @@ export class Walker {
   }
 
   /** 進めて、今いる作業場所を返す */
+  // 全体の視点では画面の上下左右へ、追いかける視点では前後移動と向きの回転
+
   tick(delta: number): Spot {
     const held = (key: string) => Number(this.keys.has(key));
-    this.cook.direction
-      .set(held('right') - held('left'), held('down') - held('up'))
-      .normalize()
-      .rotateAround(new THREE.Vector2(), -this.kitchen.azimuth);
-    this.cook.tick(delta);
+    const follow = this.kitchen.follow!.active;
+    if (follow) {
+      const angle = (this.cook.group.rotation.y += (held('left') - held('right')) * TURN * delta);
+      this.cook.direction.set(Math.sin(angle), Math.cos(angle)).multiplyScalar(held('up') - held('down') * 0.6);
+    } else {
+      this.cook.direction
+        .set(held('right') - held('left'), held('down') - held('up'))
+        .normalize()
+        .rotateAround(new THREE.Vector2(), -this.kitchen.azimuth);
+    }
+    this.cook.tick(delta, !follow);
     return spotAt(this.cook.position);
   }
-}
-
-/** HUD 用のボタン。Space や矢印キーが効かないように、押したらフォーカスを外す */
-export function hudButton(label: string, onClick: () => void, disabled = false) {
-  const button = document.createElement('button');
-  button.textContent = label;
-  button.disabled = disabled;
-  button.onclick = () => {
-    button.blur();
-    onClick();
-  };
-  return button;
 }

@@ -18,6 +18,9 @@ const GLASS = new THREE.MeshStandardMaterial({
 
 const hash = (name: string) => [...name].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7);
 
+/** UI の色見本を、3D の材料と同じ色にする */
+export const colorOf = (name: string) => `#${COLORS[hash(name) % COLORS.length].toString(16).padStart(6, '0')}`;
+
 /** 値が大きいほど大きく(対数で縮尺) */
 export const sizeOf = (value: number) => Math.min(0.16 + 0.07 * Math.log10(1 + Math.abs(value)), 0.38);
 

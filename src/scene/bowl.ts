@@ -36,7 +36,7 @@ export class Vessel {
         this.shell.add(wall);
       }
     }
-    const name = createLabel(`${type === 'bowl' ? 'ボウル' : '焼き皿'}${number}`, { height: 0.26, bg: 'rgba(60,40,25,0.85)', color: '#fff6e5' });
+    const name = createLabel(`${type === 'bowl' ? 'ボウル' : '焼き皿'}${number}`, { height: 0.26 });
     name.position.set(0, 0.05, 1.25);
     this.group.add(this.shell, this.contents, name, this.more);
   }

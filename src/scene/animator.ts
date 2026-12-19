@@ -48,8 +48,8 @@ export class Animator {
   private readonly stations: Station[];
   private readonly props = new Set<THREE.Object3D>(); // 演出中だけ出す物
   private readonly whisk = createWhisk();
-  private readonly counter = createLabel('', { height: 0.36, bg: 'rgba(47,111,106,0.95)', color: '#fff' });
-  private readonly result = createLabel('', { height: 0.8, bg: 'rgba(255,236,170,0.97)' });
+  private readonly counter = createLabel('', { height: 0.36, bg: 'rgba(201,69,47,0.96)' });
+  private readonly result = createLabel('', { height: 0.8, bg: 'rgba(255,214,102,0.98)', color: '#2a1c10' });
   private whisking = false;
   /** 材料が出てくる位置。指定がなければ棚 */
   origin?: THREE.Vector3;

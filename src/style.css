@@ -1,31 +1,106 @@
+/* 街の食堂のキッチン: 深緑のホーロー、真鍮の縁、トマト色の主ボタン */
+:root {
+  --enamel: #15302a;
+  --enamel-2: #1f443b;
+  --brass: #d9a648;
+  --brass-soft: rgba(217, 166, 72, 0.4);
+  --tomato: #c8452f;
+  --tomato-dark: #8c2a1a;
+  --ink: #fdf6e6;
+  --muted: #a9c3b8;
+  --shadow: 0 14px 34px rgba(10, 8, 4, 0.45);
+  --round: 'Hiragino Maru Gothic ProN', 'Hiragino Sans', system-ui, sans-serif;
+}
 * { box-sizing: border-box; }
-html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, sans-serif; }
+html, body { margin: 0; height: 100%; overflow: hidden; font-family: var(--round); color: var(--ink); }
 #stage { position: fixed; inset: 0; }
 #stage canvas { display: block; }
 [hidden] { display: none !important; }
+.icon {
+  width: 1.15em; height: 1.15em; flex: none;
+  fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round;
+}
+kbd {
+  font: 700 11px/1 var(--round); padding: 3px 5px; border-radius: 4px;
+  background: rgba(0, 0, 0, 0.35); color: var(--brass);
+}
 
+/* ボタンと入力欄: 押し込める厚みのある札 */
+.btn, select, input:not([type='radio']) {
+  font: 700 14px/1.2 var(--round); color: var(--ink); background: var(--enamel-2);
+  border: 1px solid var(--brass-soft); border-radius: 8px; padding: 10px 14px;
+}
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 8px; cursor: pointer;
+  box-shadow: 0 3px 0 rgba(0, 0, 0, 0.45); transition: transform 0.08s, background 0.12s, border-color 0.12s;
+}
+.btn:hover:not(:disabled) { background: #2b5a4e; border-color: var(--brass); }
+.btn:active:not(:disabled) { transform: translateY(3px); box-shadow: 0 0 0 rgba(0, 0, 0, 0.45); }
+.btn:disabled { opacity: 0.4; cursor: default; }
+.btn.primary { background: var(--tomato); border-color: #f08a70; box-shadow: 0 4px 0 var(--tomato-dark); }
+.btn.primary:hover:not(:disabled) { background: #dc5138; }
+.btn.special { background: #8a6418; border-color: var(--brass); }
+.btn.quiet { background: transparent; }
+.btn.icon-only span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+.btn.icon-only { padding: 11px; position: relative; }
+.btn.icon-only .icon { width: 18px; height: 18px; }
+:focus-visible, label:has(input:focus-visible) > span, label:has(input:focus-visible) > i {
+  outline: 3px solid #ffd666; outline-offset: 2px;
+}
+
+#topbar, #status { position: fixed; top: 14px; right: 14px; display: flex; gap: 10px; align-items: stretch; }
+body.cooking #topbar { top: auto; bottom: 14px; right: 14px; flex-direction: column; }
+body:not(.cooking) #view, body:not(.cooking) #sense { display: none; }
+#look {
+  position: fixed; right: 14px; bottom: 176px; z-index: 1; width: 260px; padding: 14px;
+  display: flex; flex-direction: column; gap: 10px; font-size: 13px;
+  background: var(--enamel); border: 1px solid var(--brass-soft); border-radius: 12px; box-shadow: var(--shadow);
+}
+#look strong { color: #ffd666; }
+#look label { display: flex; align-items: center; gap: 8px; }
+#look input[type='range'] { flex: 1; min-width: 0; padding: 0; background: none; border: 0; accent-color: var(--brass); }
+#look input[type='checkbox'] { accent-color: var(--brass); }
+#look output { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
+body.cooking #toggle, body.cooking #cooking, body.cooking #controls, body.cooking #edit { display: none; }
+body.in-menu #topbar, body.in-menu #controls, body.in-menu #caption { visibility: hidden; }
+
+.stat {
+  display: grid; grid-template-columns: auto auto; column-gap: 8px; align-items: center; min-width: 96px;
+  padding: 6px 14px; border-radius: 8px; background: var(--enamel); border: 1px solid var(--brass-soft);
+}
+.stat .icon { grid-row: span 2; width: 20px; height: 20px; color: var(--brass); }
+.stat small { font-size: 10px; color: var(--muted); }
+.stat b { font-size: 20px; line-height: 1.1; font-variant-numeric: tabular-nums; }
+
+/* お手本の再生操作 */
 #controls {
-  position: fixed; top: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
+  position: fixed; left: 50%; bottom: 14px; transform: translateX(-50%); display: flex; gap: 8px; align-items: center;
+  padding: 10px; border-radius: 12px; background: var(--enamel); border: 1px solid var(--brass-soft);
+  box-shadow: var(--shadow); white-space: nowrap;
 }
-button, select, input {
-  font: inherit; padding: 8px 14px; border: 0; border-radius: 10px;
-  background: rgba(255, 250, 240, 0.94); color: #3b2a1a; cursor: pointer;
-}
-button:disabled { opacity: 0.45; cursor: default; }
+#play { min-width: 140px; }
+#inputs { width: 7em; }
 
+/* レシピ: 伝票ばさみに挟んだ紙の代わりに、厨房の黒板 */
 #panel {
-  position: fixed; top: 64px; bottom: 88px; left: 12px; width: min(380px, calc(100vw - 24px));
-  display: flex; flex-direction: column; gap: 8px; padding: 12px;
-  background: rgba(30, 22, 17, 0.8); color: #fdf3e1; border-radius: 14px; backdrop-filter: blur(6px);
+  position: fixed; top: 14px; bottom: 90px; left: 14px; width: min(360px, calc(100vw - 28px));
+  display: flex; flex-direction: column; gap: 10px; padding: 24px 10px 12px;
+  background: #13211e; border: 6px solid #7a4f2c; border-radius: 8px;
+  box-shadow: var(--shadow), inset 0 0 40px rgba(0, 0, 0, 0.5);
 }
+#panel::before {
+  content: ''; position: absolute; top: -12px; left: 50%; width: 110px; height: 20px; transform: translateX(-50%);
+  border-radius: 4px; background: linear-gradient(#f0c870, #a9781f); box-shadow: 0 3px 6px rgba(0, 0, 0, 0.4);
+}
+body.cooking #panel { bottom: 14px; }
 #lines, #editor {
-  flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto;
-  font: 13px/1.7 ui-monospace, Menlo, monospace;
+  flex: 1; min-height: 0; margin: 0; padding: 0; overflow: auto; font: 13px/1.7 ui-monospace, Menlo, monospace;
+  scrollbar-color: var(--brass-soft) transparent;
 }
 #lines { list-style: none; }
-#lines li { display: flex; gap: 10px; padding: 0 6px; border-radius: 4px; white-space: pre-wrap; }
-#lines li::before { content: attr(data-no); min-width: 2ch; text-align: right; opacity: 0.4; }
-#lines li small { display: block; font: 12px/1.5 system-ui, sans-serif; opacity: 0.65; margin-bottom: 3px; }
+#lines li { display: flex; gap: 10px; padding: 1px 6px; border-radius: 4px; white-space: pre-wrap; }
+#lines li::before { content: attr(data-no); min-width: 2ch; text-align: right; opacity: 0.35; font-size: 11px; line-height: 22px; }
+#lines li small { display: block; font: 11.5px/1.5 var(--round); color: var(--muted); margin-bottom: 4px; }
 .ink-title, .ink-heading { color: #ffd58a; font-weight: bold; }
 .ink-move { color: #8cc8ff; font-weight: bold; }
 .ink-calc { color: #ff9f7a; font-weight: bold; }
@@ -34,33 +109,99 @@ button:disabled { opacity: 0.45; cursor: default; }
 .ink-serve { color: #ffd166; font-weight: bold; }
 .ink-ingredient { color: #ffb3d4; }
 /* 目立たせている行は1色にする */
-#lines li.current span, #lines li.error span { color: inherit; }
-#lines li.current small, #lines li.error small { opacity: 0.9; }
-#lines li.current { background: #f2b134; color: #241a12; }
-#lines li.error { background: #c0392b; color: #fff; }
-#editor { padding: 8px; border: 0; border-radius: 8px; resize: none; }
-
-#caption {
-  position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); max-width: calc(100vw - 24px);
-  padding: 10px 22px; border-radius: 999px; background: rgba(30, 22, 17, 0.82); color: #fff; font-size: 18px;
-  text-align: center;
-}
-
-/* 料理人モード */
+#lines li.current span, #lines li.error span, #lines li.current small, #lines li.error small { color: inherit; }
+#lines li.current { background: #ffd666; color: #1d140a; }
+#lines li.error { background: var(--tomato); color: #fff; }
+#editor { padding: 8px; border: 1px solid var(--brass-soft); border-radius: 6px; resize: none; background: #0c1614; color: var(--ink); }
 body.hard #lines li small { display: none; }
-body.cooking #controls > :not(#book), body.cooking #edit { display: none; }
-#setup, #hud {
-  position: fixed; padding: 14px 16px; border-radius: 14px;
-  background: rgba(30, 22, 17, 0.88); color: #fdf3e1;
+
+/* 今の命令 */
+#caption {
+  position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 28px);
+  padding: 9px 20px; border-radius: 6px; background: rgba(10, 22, 19, 0.9); border-bottom: 3px solid var(--brass);
+  font-size: 16px; font-weight: 700; text-align: center;
 }
-#setup {
-  top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 10px;
-  width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; z-index: 1;
-}
-#setup input[type='color'] { padding: 2px; width: 64px; height: 36px; vertical-align: middle; }
+
+/* 料理中の操作バー */
 #hud {
-  left: 404px; right: 12px; bottom: 80px; display: flex; flex-wrap: wrap; gap: 8px;
-  align-items: center; justify-content: center;
+  position: fixed; left: 394px; right: 204px; bottom: 14px; padding: 12px 14px 16px;
+  background: var(--enamel); border: 1px solid var(--brass-soft); border-radius: 12px; box-shadow: var(--shadow);
+  display: flex; flex-direction: column; gap: 10px;
 }
-#hud strong { flex-basis: 100%; text-align: center; }
-#hud input { width: 6em; }
+body.cooking #caption { left: calc(50% + 100px); bottom: 190px; }
+.bar-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
+.bar-head strong { font-size: 17px; color: #ffd666; }
+.bar-note { font-size: 12px; color: var(--muted); }
+.progress { height: 6px; border-radius: 3px; background: rgba(0, 0, 0, 0.45); overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--brass); transition: width 0.3s; }
+.actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.actions .btn { min-height: 44px; }
+.swatch { width: 14px; height: 14px; border-radius: 4px; box-shadow: inset 0 -3px 0 rgba(0, 0, 0, 0.25); }
+#hud input[type='number'] { align-self: flex-start; width: 7em; }
+
+/* タイトル画面 */
+#setup {
+  position: fixed; top: 0; bottom: 0; left: 0; width: min(520px, 100vw); overflow: auto; z-index: 2;
+  display: flex; flex-direction: column; gap: 14px; padding: 24px 28px;
+  background: var(--enamel); border-right: 6px solid #7a4f2c; box-shadow: var(--shadow);
+}
+#setup > * { flex: none; }
+#setup h1 { margin: 0; font: 900 44px/1 'Avenir Next', var(--round); letter-spacing: 0.04em; color: #ffd666; text-shadow: 0 4px 0 var(--tomato-dark); }
+#setup header p { margin: 8px 0 0; font-size: 13px; color: var(--muted); }
+fieldset { margin: 0; padding: 0; border: 0; min-width: 0; }
+legend { padding: 0; margin-bottom: 8px; font-size: 12px; font-weight: 700; color: var(--brass); }
+#recipe-cards { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.recipe-card, .segmented label, .colors label { position: relative; cursor: pointer; }
+.recipe-card input, .segmented input, .colors input { position: absolute; opacity: 0; pointer-events: none; }
+.recipe-card > span, .segmented span {
+  display: flex; flex-direction: column; gap: 3px; height: 100%; padding: 9px 12px; border-radius: 8px;
+  background: var(--enamel-2); border: 2px solid transparent;
+}
+.recipe-card:hover > span, .segmented label:hover span { border-color: var(--brass-soft); }
+.recipe-card input:checked + span, .segmented input:checked + span { border-color: #ffd666; background: #2f6053; }
+.recipe-card b, .segmented b { font-size: 14px; }
+small { font-size: 11px; color: var(--muted); }
+.level { display: flex; gap: 3px; margin-top: 2px; }
+.level i { width: 16px; height: 4px; border-radius: 2px; background: rgba(0, 0, 0, 0.4); }
+.level i.on { background: var(--brass); }
+#play-inputs-row { display: flex; align-items: center; gap: 10px; margin-top: 8px; font-size: 13px; }
+.columns { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
+.segmented { display: grid; gap: 6px; }
+#cook-name { width: 100%; }
+.colors { display: flex; gap: 8px; margin-top: 10px; }
+.colors i { display: block; width: 30px; height: 30px; border-radius: 8px; border: 2px solid rgba(0, 0, 0, 0.35); }
+.colors input:checked + i { border: 3px solid var(--ink); transform: translateY(-2px); }
+.btn.big { font-size: 20px; padding: 15px; }
+.btn.big .icon { width: 24px; height: 24px; }
+
+/* 一時停止と結果 */
+#modal {
+  position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: 14px;
+  background: rgba(8, 14, 12, 0.6);
+}
+.card {
+  display: flex; flex-direction: column; gap: 12px; width: min(360px, 100%); max-height: 100%; overflow: auto;
+  padding: 24px; text-align: center; border-radius: 14px;
+  background: var(--enamel); border: 2px solid var(--brass); box-shadow: var(--shadow);
+}
+.card h2 { margin: 0; font-size: 28px; color: #ffd666; }
+.stars { display: flex; justify-content: center; gap: 8px; }
+.stars span { color: rgba(0, 0, 0, 0.45); }
+.stars .icon { width: 46px; height: 46px; }
+.stars .on { color: #ffd666; animation: pop 0.45s backwards cubic-bezier(0.3, 1.8, 0.5, 1); }
+.stars .on:nth-child(2) { animation-delay: 0.18s; }
+.stars .on:nth-child(3) { animation-delay: 0.36s; }
+@keyframes pop { from { transform: scale(0) rotate(-40deg); } }
+.output { display: flex; flex-direction: column; padding: 10px; border-radius: 8px; background: rgba(0, 0, 0, 0.3); }
+.output b { font-size: 34px; overflow-wrap: anywhere; }
+.results { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; text-align: left; }
+
+@media (max-width: 900px) {
+  #panel { width: 250px; }
+  #hud { left: 278px; right: 14px; bottom: 70px; }
+  body.cooking #caption { display: none; }
+  #controls { flex-wrap: wrap; justify-content: center; width: max-content; max-width: calc(100vw - 28px); white-space: normal; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { animation: none !important; transition: none !important; }
+}

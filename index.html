@@ -3,47 +3,80 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <title>Code Cook — Chef キッチン可視化</title>
+    <title>Code Cook</title>
   </head>
   <body>
     <div id="stage"></div>
+    <div id="topbar">
+      <button id="view" class="btn" type="button" data-icon="eye"><span>視点</span><kbd>V</kbd></button>
+      <button id="sense" class="btn" type="button" data-icon="gear"><span>感度</span></button>
+      <button id="book" class="btn" type="button" data-icon="book"><span>レシピ本</span><kbd>R</kbd></button>
+      <button id="toggle" class="btn" type="button" data-icon="edit"><span>レシピ</span></button>
+      <button id="cooking" class="btn" type="button" data-icon="menu"><span>メニュー</span></button>
+    </div>
+    <div id="status" hidden></div>
     <div id="controls">
       <select id="recipe" aria-label="レシピ"></select>
       <input id="inputs" aria-label="入力する数" placeholder="入力する数" inputmode="numeric" size="8" hidden />
-      <button id="play">▶ 再生</button>
-      <button id="step">⏭ 1ステップ</button>
-      <button id="restart">⏮ 最初から</button>
+      <button id="restart" class="btn icon-only" type="button" data-icon="restart" title="最初から"><span>最初から</span></button>
+      <button id="play" class="btn primary" type="button"></button>
+      <button id="step" class="btn icon-only" type="button" data-icon="step" title="1ステップ"><span>1ステップ</span></button>
       <select id="speed" aria-label="速度">
         <option value="0.5">0.5×</option>
         <option value="1" selected>1×</option>
         <option value="2">2×</option>
         <option value="4">4×</option>
       </select>
-      <button id="book">📖 レシピ本 (R)</button>
-      <button id="toggle">✏️ 編集</button>
-      <button id="cooking">🍳 メニュー</button>
     </div>
     <form id="setup" hidden>
-      <strong>Code Cook — レシピを料理して再現しよう</strong>
-      <label>レシピ <select id="play-recipe"></select></label>
-      <label id="play-inputs-row" hidden>入力する数 <input id="play-inputs" inputmode="numeric" size="8" /></label>
-      <label>難易度
-        <select id="level">
-          <option value="easy">やさしい(説明と矢印あり)</option>
-          <option value="hard">むずかしい(行のハイライトだけ)</option>
-        </select>
-      </label>
-      <label>料理人の名前 <input id="cook-name" maxlength="12" value="Ryo" /></label>
-      <label>服の色 <input id="cook-color" type="color" value="#2f6f6a" /></label>
-      <button type="submit">🍳 料理を始める</button>
-      <button type="button" id="watch">お手本を見る</button>
-      <button type="button" id="free">自由に作る</button>
+      <header>
+        <h1>CODE COOK</h1>
+        <p>レシピはプログラム。料理して実行しよう。</p>
+      </header>
+      <fieldset>
+        <legend>今日のレシピ</legend>
+        <div id="recipe-cards"></div>
+        <label id="play-inputs-row" hidden>入力する数 <input id="play-inputs" inputmode="numeric" size="8" /></label>
+      </fieldset>
+      <div class="columns">
+        <fieldset>
+          <legend>難易度</legend>
+          <div class="segmented">
+            <label><input type="radio" name="level" value="easy" checked /><span><b>やさしい</b><small>説明と矢印あり</small></span></label>
+            <label><input type="radio" name="level" value="hard" /><span><b>むずかしい</b><small>行のハイライトだけ</small></span></label>
+          </div>
+        </fieldset>
+        <fieldset>
+          <legend>料理人</legend>
+          <input id="cook-name" aria-label="料理人の名前" maxlength="12" value="Ryo" />
+          <div class="colors">
+            <label><input type="radio" name="color" value="#2f6f6a" aria-label="青緑" checked /><i style="background:#2f6f6a"></i></label>
+            <label><input type="radio" name="color" value="#c8452f" aria-label="赤" /><i style="background:#c8452f"></i></label>
+            <label><input type="radio" name="color" value="#2b5c9e" aria-label="青" /><i style="background:#2b5c9e"></i></label>
+            <label><input type="radio" name="color" value="#d99a2b" aria-label="黄" /><i style="background:#d99a2b"></i></label>
+            <label><input type="radio" name="color" value="#6d4a8e" aria-label="紫" /><i style="background:#6d4a8e"></i></label>
+          </div>
+        </fieldset>
+      </div>
+      <button type="submit" class="btn primary big" data-icon="chef"><span>料理を始める</span></button>
+      <div class="columns">
+        <button type="button" id="watch" class="btn" data-icon="eye"><span>お手本を見る</span></button>
+        <button type="button" id="free" class="btn" data-icon="edit"><span>自由に作る</span></button>
+      </div>
     </form>
     <div id="hud" hidden></div>
+    <div id="look" hidden>
+      <strong>見回す感度(ドラッグ)</strong>
+      <label><span>上下</span><input type="range" name="vertical" min="0.2" max="3" step="0.1" /><output></output></label>
+      <label><span>左右</span><input type="range" name="horizontal" min="0.2" max="3" step="0.1" /><output></output></label>
+      <label class="check"><input type="checkbox" name="invert" />上下を反転する</label>
+      <button type="button" class="btn">標準に戻す</button>
+    </div>
+    <div id="modal" hidden></div>
     <aside id="panel" hidden>
       <ol id="lines"></ol>
       <textarea id="editor" spellcheck="false" hidden></textarea>
-      <button id="edit">編集</button>
+      <button id="edit" class="btn" type="button">編集</button>
     </aside>
     <div id="caption" aria-live="polite"></div>
     <script type="module" src="/src/main.ts"></script>

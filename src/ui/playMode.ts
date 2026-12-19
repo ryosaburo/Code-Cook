@@ -6,8 +6,11 @@ import { matches, needsItem, taskOf, type Choice, type Station, type Task } from
 import type { ChefEvent, Kind } from '../chef/types';
 import type { Animator } from '../scene/animator';
 import { SHELF, type Kitchen } from '../scene/kitchen';
+import { colorOf } from '../scene/ingredient';
 import { describe } from './caption';
-import { hudButton, TARGETS, type Spot, type Walker } from './walker';
+import { actionBar, clock, el, hideModal, hudButton, showModal, stat } from './hud';
+import { icon } from './icons';
+import { TARGETS, type Spot, type Walker } from './walker';
 
 const PLACE: Record<Station, string> = { shelf: '奥の棚', bowl: 'ボウル(台の左側)', dish: '焼き皿(台の右側)' };
 const MARK: Record<Station, [number, number, number]> = {
@@ -25,6 +28,8 @@ type Options = {
   caption: HTMLElement;
   highlight: (line: number) => void;
   onExit: () => void;
+  onRetry: () => void;
+  status: HTMLElement;
 };
 
 /** レシピの命令を、料理人を操作して1つずつ再現する */
@@ -39,8 +44,10 @@ export class PlayMode {
   private auto = false;
   private spot: Spot = 'none';
   private mistakes = 0;
-  private startedAt = 0;
-  private finishedAt = 0;
+  private elapsed = 0;
+  private finished = false;
+  private paused = false;
+  private time?: HTMLElement;
   private session = 0;
   private output = '';
   /** 一度自分でこなした行は「おまかせ」にできる */
@@ -69,7 +76,8 @@ export class PlayMode {
     this.active = true;
     this.session++;
     Object.assign(this, { recipe, events, easy, index: 0, held: undefined, busy: false, auto: false, spot: 'none' });
-    Object.assign(this, { mistakes: 0, startedAt: Date.now(), finishedAt: 0, output: '' });
+    Object.assign(this, { mistakes: 0, elapsed: 0, finished: false, paused: false, output: '' });
+    hideModal();
     this.done.clear();
     this.values.clear();
     for (const { name, value, kind } of recipe.ingredients.values()) this.values.set(name, { value, kind });
@@ -83,10 +91,30 @@ export class PlayMode {
     this.session++;
     this.marker.visible = false;
     this.options.hud.hidden = true;
+    this.options.status.hidden = true;
+    hideModal();
+  }
+
+  /** 一時停止と再開を切り替える */
+  togglePause() {
+    if (this.finished) return;
+    this.paused = !this.paused;
+    if (!this.paused) return hideModal();
+    this.options.walker.release();
+    showModal(
+      el('h2', '', '一時停止'),
+      hudButton('料理を続ける', () => this.togglePause(), { icon: 'play', className: 'primary' }),
+      hudButton('最初からやり直す', () => this.options.onRetry(), { icon: 'restart' }),
+      hudButton('メニューに戻る', () => this.options.onExit(), { icon: 'menu' }),
+    );
   }
 
   tick(delta: number) {
-    if (!this.active) return;
+    if (!this.active || this.paused) return;
+    if (!this.finished) {
+      this.elapsed += delta * 1000;
+      if (this.time) this.time.textContent = clock(this.elapsed);
+    }
     const spot = this.options.walker.tick(delta);
     this.marker.rotation.y += delta * 3;
     this.marker.position.y += Math.sin(Date.now() / 200) * 0.01;
@@ -106,8 +134,9 @@ export class PlayMode {
     const event = this.events[this.index];
     if (!event) {
       this.auto = false;
-      this.finishedAt = Date.now();
+      this.finished = true;
       this.render();
+      this.showResult();
       return;
     }
     const task = taskOf(event);
@@ -178,20 +207,21 @@ export class PlayMode {
     this.render();
   }
 
-  private menu(): HTMLElement[] {
+  private menu(): HTMLButtonElement[] {
     const recipe = this.recipe!;
     const has = (op: string) => recipe.method.some((ins) => ins.op === op);
     const names = [...recipe.ingredients.keys()];
-    const act = (label: string, choice: Choice) => hudButton(label, () => this.choose(choice), this.busy);
+    const disabled = this.busy;
+    const act = (label: string, choice: Choice) => hudButton(label, () => this.choose(choice), { disabled });
 
     if (this.spot === 'shelf') {
       return [
         ...names.map((name) => {
           const value = this.values.get(name)?.value;
-          return hudButton(`${name}(${value ?? '?'})を持つ`, () => this.hold(name), this.busy);
+          return hudButton(`${name} ${value ?? '?'}`, () => this.hold(name), { disabled, swatch: colorOf(name) });
         }),
-        ...(has('take') ? names.map((name) => act(`冷蔵庫から ${name} を出す`, { op: 'take', ingredient: name })) : []),
-        ...(has('refrigerate') ? [act('冷蔵庫にしまって終える', { op: 'refrigerate' })] : []),
+        ...(has('take') ? names.map((name) => act(`冷蔵庫から ${name}`, { op: 'take', ingredient: name })) : []),
+        ...(has('refrigerate') ? [act('しまって終える', { op: 'refrigerate' })] : []),
       ];
     }
     if (this.spot === 'dish') return [act('盛り付ける', { op: 'serves' })];
@@ -201,7 +231,7 @@ export class PlayMode {
     if (ingredient) {
       const verbs: [string, Choice['op']][] = [
         ['入れる', 'put'], ['足す', 'add'], ['引く', 'remove'], ['掛ける', 'combine'], ['割る', 'divide'],
-        [`取り出して ${ingredient} にする`, 'fold'], ['液体にする', 'liquefy'], [`${ingredient} を1減らす`, 'loopEnd'],
+        ['取り出して移す', 'fold'], ['液体にする', 'liquefy'], ['1減らす', 'loopEnd'],
       ];
       return [
         ...verbs.map(([label, op]) => act(label, { op, ingredient })),
@@ -209,55 +239,69 @@ export class PlayMode {
           this.held = undefined;
           this.options.walker.cook.hold();
           this.render();
-        }, this.busy),
+        }, { disabled, className: 'quiet' }),
       ];
     }
     const counts = [...new Set(this.events.flatMap((e) => (e.op === 'stir' && !e.depth ? [e.count!] : [])))];
     return [
-      act('中身を液体にする', { op: 'liquefy' }),
+      act('液体にする', { op: 'liquefy' }),
       ...counts.map((count) => act(`${count}段沈める`, { op: 'stir', count })),
       act('よく混ぜる', { op: 'mix' }),
       act('空にする', { op: 'clean' }),
       act('焼き皿に注ぐ', { op: 'pour' }),
-      ...(has('addDry') ? [act('乾いた材料の合計を入れる', { op: 'addDry' })] : []),
+      ...(has('addDry') ? [act('乾いた材料を合計', { op: 'addDry' })] : []),
       ...(has('setAside') ? [act('繰り返しを抜ける', { op: 'setAside' })] : []),
       ...(recipe.method.some((ins) => ins.op === 'loopEnd' && !ins.ingredient)
-        ? [act('繰り返しの先頭に戻る', { op: 'loopEnd' })]
+        ? [act('先頭に戻る', { op: 'loopEnd' })]
         : []),
       ...(has('serveWith') ? [act('補助レシピを頼む', { op: 'serveWith' })] : []),
     ];
   }
 
+  /** 右上のミス・時間と一時停止 */
+  private renderStatus() {
+    const { status } = this.options;
+    const miss = stat('miss', 'ミス', String(this.mistakes));
+    const time = stat('clock', 'タイム', clock(this.elapsed));
+    this.time = time.output;
+    status.replaceChildren(miss.element, time.element,
+      hudButton('一時停止', () => this.togglePause(), { icon: 'pause', className: 'icon-only' }));
+    status.hidden = false;
+  }
+
+  private showResult() {
+    const rank = this.mistakes === 0 ? 3 : this.mistakes <= 3 ? 2 : 1;
+    const stars = el('div', 'stars');
+    for (let i = 0; i < 3; i++) stars.append(el('span', i < rank ? 'on' : '', icon('star')));
+    showModal(
+      el('h2', '', 'できあがり!'),
+      stars,
+      el('div', 'output', el('small', '', '盛り付けた出力'), el('b', '', this.output || '(なし)')),
+      el('div', 'results', stat('miss', 'ミス', String(this.mistakes)).element, stat('clock', 'タイム', clock(this.elapsed)).element),
+      hudButton('もう一度作る', () => this.options.onRetry(), { icon: 'restart', className: 'primary' }),
+      hudButton('メニューに戻る', () => this.options.onExit(), { icon: 'menu' }),
+    );
+  }
+
   private render() {
     const task = this.busy ? null : this.task;
-    const title = document.createElement('strong');
-    const status = document.createElement('span');
-    const seconds = Math.floor(((this.finishedAt || Date.now()) - this.startedAt) / 1000);
-    const clock = `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
-    const finished = this.finishedAt > 0;
-
     // 矢印は、次に行く場所を指す
     const station = task && (needsItem(task) && this.held !== task.ingredient ? 'shelf' : task.station);
     this.marker.visible = this.easy && !!station;
     if (station) this.marker.position.set(...MARK[station]);
 
-    if (finished) {
-      title.textContent = `できあがり!${this.output ? ` 出力: ${this.output}` : ''}`;
-      status.textContent = `ミス ${this.mistakes}回・タイム ${clock}`;
-      this.options.hud.replaceChildren(title, status, hudButton('メニューに戻る', () => this.options.onExit()));
-      return;
+    this.renderStatus();
+    this.options.hud.hidden = this.finished;
+    if (this.finished) return;
+    const title = this.busy ? '調理中…' : this.easy && station ? `次は${PLACE[station]}へ` : '光っている行をこなそう';
+    const actions = this.menu();
+    if (task && this.done.has(this.events[this.index].line)) {
+      actions.push(hudButton('おまかせ', () => {
+        this.auto = true;
+        this.play();
+      }, { icon: 'auto', className: 'special' }));
     }
-    title.textContent = this.easy && station ? `次は${PLACE[station]}へ` : this.busy ? '調理中…' : '今の行の命令をこなそう';
-    status.textContent = `ミス ${this.mistakes}回`;
-    const line = this.events[this.index]?.line;
-    const delegate = task && this.done.has(line)
-      ? [hudButton('おまかせ(こなした行は自動で)', () => {
-          this.auto = true;
-          this.play();
-        })]
-      : [];
-    this.options.hud.replaceChildren(
-      title, ...this.menu(), ...delegate, status, hudButton('やめる', () => this.options.onExit()),
-    );
+    const note = this.held ? `手に持っている材料: ${this.held}` : '';
+    this.options.hud.replaceChildren(...actionBar(title, actions, note, this.index / this.events.length));
   }
 }

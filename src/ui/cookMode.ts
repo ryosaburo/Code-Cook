@@ -5,7 +5,9 @@ import type { ChefEvent } from '../chef/types';
 import type { Animator } from '../scene/animator';
 import type { Kitchen } from '../scene/kitchen';
 import { describe } from './caption';
-import { hudButton, TARGETS, type Spot, type Walker } from './walker';
+import { colorOf } from '../scene/ingredient';
+import { actionBar, hudButton } from './hud';
+import { TARGETS, type Spot, type Walker } from './walker';
 
 const SHELF_ITEMS = [
   { base: 'flour', label: '小麦粉', liquid: false },
@@ -24,6 +26,7 @@ type Options = {
   /** レシピ本文が変わったので、本とパネルを書き直す */
   onRecipe: (source: string, title: string) => void;
   onExit: (source?: string) => void;
+  status: HTMLElement;
 };
 
 /** 料理人を歩かせて、操作を Chef のレシピに書き足していく */
@@ -67,6 +70,7 @@ export class CookMode {
     this.options.walker.cook.leave();
     this.options.animator.origin = undefined;
     this.options.hud.hidden = true;
+    this.options.status.hidden = true;
   }
 
   tick(delta: number) {
@@ -123,17 +127,19 @@ export class CookMode {
   }
 
   private render() {
-    const { hud, walker: { cook }, caption } = this.options;
-    const title = document.createElement('strong');
-    const items: HTMLElement[] = [title];
-    const busy = this.busy;
+    const { hud, status, walker: { cook }, caption } = this.options;
+    const disabled = this.busy;
+    let title = '奥の棚で材料を持ち、調理台で料理しよう';
+    let actions: HTMLButtonElement[] = [];
+    let extra: HTMLElement | undefined;
 
     if (this.served) {
-      title.textContent = 'できあがり!';
-      items.push(hudButton('このレシピを再生する', () => this.options.onExit(this.source), busy));
+      title = 'できあがり!';
+      actions = [hudButton('このレシピを再生する', () => this.options.onExit(this.source), { disabled, icon: 'play', className: 'primary' })];
     } else if (this.spot === 'shelf') {
-      title.textContent = '棚の前: 数を決めて、材料を手に持つ';
-      items.push(this.value, ...SHELF_ITEMS.map(({ base, label, liquid }) =>
+      title = '数を決めて、材料を手に持つ';
+      extra = this.value;
+      actions = SHELF_ITEMS.map(({ base, label, liquid }) =>
         hudButton(label, () => {
           const value = Number(this.value.value);
           if (!Number.isInteger(value) || value < 0 || value > 999) {
@@ -145,26 +151,27 @@ export class CookMode {
           cook.hold({ name: base, value, liquid });
           caption.textContent = `${label}(${value})を持ちました。ボウルの前へ`;
           this.render();
-        }),
-      ));
+        }, { swatch: colorOf(base) }),
+      );
     } else if (this.spot === 'bowl') {
       const item = this.held;
-      title.textContent = item ? `ボウルの前: ${item.base}(${item.value})をどうする?` : 'ボウルの前: 中身をどうする?';
+      title = item ? `${item.base}(${item.value})をどうする?` : 'ボウルの中身をどうする?';
       const choices: [string, Action][] = item
         ? [['入れる', { op: 'put', item }], ['足す', { op: 'add', item }], ['引く', { op: 'remove', item }],
           ['掛ける', { op: 'combine', item }], ['割る', { op: 'divide', item }]]
         : [['液体にする', { op: 'liquefy' }], ['1段沈める', { op: 'stir' }], ['よく混ぜる', { op: 'mix' }],
           ['空にする', { op: 'clean' }], ['焼き皿に注ぐ', { op: 'pour' }]];
-      items.push(...choices.map(([label, action]) => hudButton(label, () => this.act(action), busy)));
+      actions = choices.map(([label, action]) => hudButton(label, () => this.act(action), { disabled }));
     } else if (this.spot === 'dish') {
-      title.textContent = '焼き皿の前';
+      title = '焼き皿の前';
       const poured = this.actions.some((a) => a.op === 'pour');
-      items.push(hudButton(poured ? '盛り付けて完成' : '先にボウルから注いでください', () => this.act('serve'), busy || !poured));
-    } else {
-      title.textContent = '奥の赤い敷物が棚。ボウルと焼き皿には台の近くまで行きます';
+      actions = [hudButton(poured ? '盛り付けて完成' : '先にボウルから注ぐ', () => this.act('serve'), { disabled: disabled || !poured })];
     }
 
-    items.push(hudButton('やめる', () => this.options.onExit()));
-    hud.replaceChildren(...items);
+    status.replaceChildren(hudButton('やめる', () => this.options.onExit(), { icon: 'menu' }));
+    status.hidden = false;
+    const parts = actionBar(title, actions, '自由に作る');
+    if (extra) parts.splice(1, 0, extra);
+    hud.replaceChildren(...parts);
   }
 }

@@ -1,9 +1,14 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
 import { OrbitControls } from 'three/examples/jsm/controls/OrbitControls.js';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { COUNTER_TOP } from './bowl';
+import type { CookFigure } from './cook';
+import { FollowCamera } from './follow';
 import { createLabel, type Label } from './label';
 import { RecipeBook } from './recipeBook';
+import { tiles, wood } from './textures';
 
 /** 調理台の中心X。0 = メイン、1 = 補助レシピ */
 export const STATION_X = [0, 16];
@@ -29,6 +34,8 @@ export class Kitchen {
   private readonly renderer = new THREE.WebGLRenderer({ antialias: true });
   private readonly controls: OrbitControls;
   private station = 0;
+  follow?: FollowCamera;
+  private delta = 0;
   private inset = 0; // 左側がパネルで隠れている幅(px)
   private readonly resize: () => void;
 
@@ -37,14 +44,26 @@ export class Kitchen {
     this.renderer.shadowMap.enabled = true;
     container.append(this.renderer.domElement);
 
-    this.scene.background = new THREE.Color(0x2b211c);
-    this.scene.add(new THREE.HemisphereLight(0xfff3dd, 0x5a4030, 1.5));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.6);
-    sun.position.set(6, 12, 8);
+    this.renderer.toneMapping = THREE.NeutralToneMapping;
+    this.scene.background = new THREE.Color(0x231a14);
+    // 金属や陶器に、部屋の映り込みを足す
+    this.scene.environment = new THREE.PMREMGenerator(this.renderer).fromScene(new RoomEnvironment(), 0.04).texture;
+    this.scene.environmentIntensity = 0.35;
+    this.scene.add(new THREE.HemisphereLight(0xfff0d6, 0x4a3426, 0.9));
+    const sun = new THREE.DirectionalLight(0xffe4bd, 2.1);
+    sun.position.set(6, 13, 9);
     sun.castShadow = true;
     sun.shadow.mapSize.set(2048, 2048);
-    Object.assign(sun.shadow.camera, { left: -12, right: 24, top: 12, bottom: -12 });
+    sun.shadow.radius = 4;
+    sun.shadow.bias = -0.0004;
+    Object.assign(sun.shadow.camera, { left: -14, right: 26, top: 14, bottom: -14 });
     this.scene.add(sun);
+    // 調理台の上だけを温かく照らす
+    for (const x of STATION_X) {
+      const lamp = new THREE.PointLight(0xffb45e, 14, 14, 1.8);
+      lamp.position.set(x, 5.6, 1);
+      this.scene.add(lamp);
+    }
 
     this.buildRoom();
     this.book.group.position.copy(BOOK);
@@ -72,8 +91,9 @@ export class Kitchen {
     const timer = new THREE.Timer();
     this.renderer.setAnimationLoop((time) => {
       timer.update(time);
-      onFrame(timer.getDelta());
-      this.controls.enabled = !this.book.isOpen;
+      this.delta = timer.getDelta();
+      onFrame(this.delta);
+      this.controls.enabled = !this.book.isOpen && !this.follow?.active;
       this.controls.update();
       this.updateView();
       this.renderer.render(this.scene, this.view);
@@ -84,6 +104,8 @@ export class Kitchen {
   private updateView() {
     this.camera.updateMatrixWorld();
     this.view.copy(this.camera);
+    // 補助レシピの台を映している間は、料理人を追わない
+    if (this.station === 0) this.follow?.update(this.view, this.delta);
     const t = this.book.progress;
     if (t === 0) return;
     // 見開きが画面に収まる距離(上下の操作パネルと字幕の分を空ける)
@@ -115,6 +137,9 @@ export class Kitchen {
     };
     let down = new THREE.Vector2();
     canvas.addEventListener('pointerdown', (event) => (down = new THREE.Vector2(event.clientX, event.clientY)));
+    canvas.addEventListener('pointermove', (event) => {
+      if (event.buttons === 1 && this.follow?.active && !this.book.isOpen) this.follow.look(event.movementX, event.movementY);
+    });
     canvas.addEventListener('pointerup', (event) => {
       if (event.button !== 0 || down.distanceTo(new THREE.Vector2(event.clientX, event.clientY)) > 5) return;
       const found = hit(event);
@@ -131,29 +156,86 @@ export class Kitchen {
   }
 
   private buildRoom() {
-    const material = (color: number, roughness = 0.8) => new THREE.MeshStandardMaterial({ color, roughness });
-    const box = (w: number, h: number, d: number, color: number, x: number, y: number, z: number) => {
-      const mesh = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), material(color));
+    const paint = (color: number, roughness = 0.8, metalness = 0) =>
+      new THREE.MeshStandardMaterial({ color, roughness, metalness });
+    const textured = (map: THREE.Texture, roughness: number) => new THREE.MeshStandardMaterial({ map, roughness });
+    const add = (geometry: THREE.BufferGeometry, material: THREE.Material, x: number, y: number, z: number) => {
+      const mesh = new THREE.Mesh(geometry, material);
       mesh.position.set(x, y, z);
       mesh.receiveShadow = true;
       this.scene.add(mesh);
       return mesh;
     };
-    box(90, 0.2, 40, 0x7a5a40, 8, -3.1, 0); // 床
-    box(90, 16, 0.3, 0xe8d8bd, 8, 4.5, WALL); // 壁
-    for (let x = -36; x <= 52; x += 1.6) box(0.04, 6, 0.02, 0xd3bf9e, x, 2.6, WALL + 0.17); // タイルの目地
+    const box = (w: number, h: number, d: number, material: THREE.Material, x: number, y: number, z: number, radius = 0) =>
+      add(radius ? new RoundedBoxGeometry(w, h, d, 3, radius) : new THREE.BoxGeometry(w, h, d), material, x, y, z);
+
+    const brass = paint(0xd9a648, 0.3, 0.8);
+    const steel = paint(0xb9c2c8, 0.3, 0.85);
+    const dark = paint(0x4a2f1c, 0.7);
+    const front = WALL + 0.16;
+
+    box(90, 0.2, 40, textured(wood([24, 42, 33], 8, 9, 5), 0.6), 8, -3.1, 0); // 床
+    box(90, 16, 0.3, paint(0xe9d3ae), 8, 4.5, WALL); // 壁
+    box(90, 6.4, 0.1, textured(tiles(30, 2.2), 0.35), 8, 0.2, front); // 腰壁のタイル
+    box(90, 0.22, 0.3, dark, 8, 3.5, front);
+
+    // 手前と左右の壁。内側からだけ見える板なので、引いた視点の邪魔にならない
+    for (const [width, x, z, turn] of [[48, 8, 14, Math.PI], [23, -16, 2.5, Math.PI / 2], [23, 32, 2.5, -Math.PI / 2]]) {
+      const wall = add(new THREE.PlaneGeometry(width, 16), paint(0xe9d3ae), x, 4.5, z);
+      wall.rotation.y = turn;
+      const lower = add(new THREE.PlaneGeometry(width, 6.4), textured(tiles(width / 3, 2.2), 0.35), x, 0.2, z);
+      lower.rotation.y = turn;
+      lower.translateZ(0.02);
+    }
 
     STATION_X.forEach((x, index) => {
-      box(10.5, 0.3, 4.2, index ? 0xb9c9b0 : 0xd9b38c, x, COUNTER_TOP - 0.15, 0);
-      box(10, 3.7, 3.8, index ? 0x54705c : 0x8a5a3b, x, -1.15, 0);
-      box(3.6, 0.12, 0.9, 0x8a5a3b, x + SHELF.x, SHELF.y - 0.45, SHELF.z - 0.5); // 棚
-      for (let i = 0; i < 6; i++) {
-        const jar = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.2, 0.55, 16), material([0xf2b134, 0xe4572e, 0x76b041][i % 3], 0.3));
-        jar.position.set(x + SHELF.x - 1.4 + i * 0.56, SHELF.y - 0.12, SHELF.z - 0.6);
-        this.scene.add(jar);
+      // 調理台: 木の天板、扉のついた収納、真鍮の取っ手
+      const top = box(10.5, 0.34, 4.2, textured(wood(index ? [32, 28, 58] : [30, 36, 50], 7, 1, 1), 0.45), x, COUNTER_TOP - 0.17, 0, 0.09);
+      top.castShadow = true;
+      const body = paint(index ? 0x3f6350 : 0x22574b, 0.55);
+      box(10, 3.66, 3.8, body, x, -1.17, 0, 0.08).castShadow = true;
+      box(10.1, 0.3, 3.9, dark, x, -2.86, 0);
+      for (let i = 0; i < 4; i++) {
+        const doorX = x - 3.6 + i * 2.4;
+        for (const side of [1, -1]) {
+          box(2.1, 2.5, 0.08, body, doorX, -1.25, side * 1.93, 0.04);
+          box(2.1, 0.5, 0.08, body, doorX, 0.34, side * 1.93, 0.04);
+          box(0.7, 0.08, 0.08, brass, doorX, 0.34, side * 2.02, 0.03);
+          box(0.08, 0.6, 0.08, brass, doorX + (i % 2 ? -0.8 : 0.8), -0.5, side * 2.02, 0.03);
+        }
       }
-      box(3.6, 0.04, 1.8, 0xb5573b, x + SHELF.x, -2.98, SHELF.z + 1.2); // 棚の前の敷物
-      const title = createLabel('', { height: 0.46, bg: 'rgba(60,40,25,0.85)', color: '#fff6e5' });
+
+      // 棚と、ふた付きの瓶
+      const shelfX = x + SHELF.x;
+      box(3.8, 0.14, 0.95, dark, shelfX, SHELF.y - 0.45, SHELF.z - 0.5, 0.04).castShadow = true;
+      for (let i = 0; i < 6; i++) {
+        const jx = shelfX - 1.4 + i * 0.56;
+        add(new THREE.CylinderGeometry(0.2, 0.2, 0.5, 20), paint([0xe2a22e, 0xc8452f, 0x6a9a3c][i % 3], 0.18), jx, SHELF.y - 0.13, SHELF.z - 0.6).castShadow = true;
+        add(new THREE.CylinderGeometry(0.21, 0.21, 0.09, 20), brass, jx, SHELF.y + 0.16, SHELF.z - 0.6);
+      }
+      box(3.6, 0.05, 1.8, paint(0x9c3a28, 0.95), shelfX, -2.98, SHELF.z + 1.2, 0.02); // 棚の前の敷物
+      box(3, 0.06, 1.3, paint(0xd9a648, 0.95), shelfX, -2.975, SHELF.z + 1.2, 0.02);
+      box(2.8, 0.07, 1.1, paint(0x9c3a28, 0.95), shelfX, -2.97, SHELF.z + 1.2, 0.02);
+
+      // 奥の窓
+      const windowX = x + 2.6;
+      add(new THREE.PlaneGeometry(3.4, 2.6), new THREE.MeshBasicMaterial({ color: 0x9fd0e8 }), windowX, 5.6, front);
+      for (const [w, h, dx, dy] of [[3.7, 0.18, 0, 1.35], [3.9, 0.26, 0, -1.38], [0.18, 2.8, -1.75, 0], [0.18, 2.8, 1.75, 0], [0.09, 2.6, 0, 0], [3.4, 0.09, 0, 0]]) {
+        box(w, h, 0.22, dark, windowX + dx, 5.6 + dy, front + 0.08, 0.03);
+      }
+
+      // 吊り下げた鍋
+      const rail = add(new THREE.CylinderGeometry(0.05, 0.05, 3.2, 10), brass, x + 7, 5.4, front + 0.2);
+      rail.rotation.z = Math.PI / 2;
+      [0.55, 0.42, 0.5].forEach((radius, i) => {
+        const px = x + 5.9 + i * 1.1;
+        box(0.08, 0.8, 0.05, dark, px, 5, front + 0.2);
+        const pan = add(new THREE.CylinderGeometry(radius, radius * 0.85, 0.2, 28), i === 1 ? brass : steel, px, 4.6 - radius, front + 0.22);
+        pan.rotation.x = Math.PI / 2;
+        pan.castShadow = true;
+      });
+
+      const title = createLabel('', { height: 0.46 });
       title.position.set(x + 0.6, 5.1, -2.8);
       this.scene.add(title);
       this.stationTitles.push(title);
@@ -172,7 +254,14 @@ export class Kitchen {
       .to(this.book.group.position, move, 0);
   }
 
+  /** 料理人を追う視点を使えるようにする */
+  watch(cook: CookFigure) {
+    this.scene.add(cook.group);
+    this.follow = new FollowCamera(cook, WALL);
+  }
+
   overview() {
+    this.follow?.reset();
     this.camera.position.copy(COOK_CAMERA);
     this.controls.target.copy(COOK_TARGET);
   }

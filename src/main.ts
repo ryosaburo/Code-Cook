@@ -10,24 +10,28 @@ import shuffle from './recipes/shuffle.chef?raw';
 import sum from './recipes/sum.chef?raw';
 import { Animator } from './scene/animator';
 import { CookFigure } from './scene/cook';
+import { nextView, VIEW_LABELS } from './scene/follow';
 import { Kitchen } from './scene/kitchen';
 import './style.css';
 import { describe } from './ui/caption';
 import { CookMode } from './ui/cookMode';
+import { el, modalOpen, pressAction } from './ui/hud';
+import { bindLookSettings } from './ui/lookSettings';
+import { icon, type IconName } from './ui/icons';
 import { PlayMode } from './ui/playMode';
 import { Player } from './ui/player';
 import { RecipePanel } from './ui/recipePanel';
 import { Walker } from './ui/walker';
 
-const RECIPES: { label: string; source: string; inputs?: string }[] = [
-  { label: '階乗', source: factorial },
-  { label: '好きな数の階乗', source: factorialInput, inputs: '5' },
-  { label: 'べき乗', source: power, inputs: '2 10' },
-  { label: 'フィボナッチ', source: fibonacci, inputs: '10' },
-  { label: '合計・カウントダウン', source: sum },
-  { label: '順番の入れ替え', source: shuffle },
-  { label: 'Hello', source: hello },
-  { label: '補助レシピ', source: sauce },
+const RECIPES: { label: string; source: string; inputs?: string; about: string; level: number }[] = [
+  { label: '階乗', source: factorial, about: '5! をくり返しで作る', level: 2 },
+  { label: '好きな数の階乗', source: factorialInput, inputs: '5', about: '注文された数の階乗', level: 2 },
+  { label: 'べき乗', source: power, inputs: '2 10', about: '2 を 10 回掛ける', level: 2 },
+  { label: 'フィボナッチ', source: fibonacci, inputs: '10', about: '材料を入れ替えながら足す', level: 3 },
+  { label: '合計・カウントダウン', source: sum, about: '5 から 1 まで足す', level: 1 },
+  { label: '順番の入れ替え', source: shuffle, about: '積んだ順番を逆にする', level: 3 },
+  { label: 'Hello', source: hello, about: '数を文字にして出す', level: 1 },
+  { label: '補助レシピ', source: sauce, about: 'ソースは別の台で作る', level: 1 },
 ];
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -52,10 +56,11 @@ const kitchen: Kitchen = new Kitchen($('stage'), (delta) => {
 });
 const animator = new Animator(kitchen);
 const figure = new CookFigure();
-kitchen.scene.add(figure.group);
+kitchen.watch(figure);
 const walker = new Walker(figure, kitchen);
 const cookMode: CookMode = new CookMode({
   hud: $('hud'),
+  status: $('status'),
   walker,
   animator,
   kitchen,
@@ -77,15 +82,20 @@ const player = new Player(
   (event, _index, fast) => {
     panel.highlight(event.line);
     kitchen.book.highlight(event.line);
-    caption.textContent = `${fast ? '⏩ ' : ''}${describe(event)}`;
+    caption.textContent = `${fast ? '早送り ・ ' : ''}${describe(event)}`;
   },
   () => {
-    playButton.textContent = player.playing ? '⏸ 一時停止' : '▶ 再生';
+    setPlayButton(player.playing);
     playButton.disabled = stepButton.disabled = player.finished;
     // エラーは、そこまでの命令を再生し終えてから見せる
     if (error && player.finished) showError();
   },
 );
+
+/** 再生ボタンの中身は、状態が変わったときだけ作り直す */
+function setPlayButton(playing: boolean) {
+  playButton.replaceChildren(icon(playing ? 'pause' : 'play'), el('span', '', playing ? '一時停止' : '再生'));
+}
 
 function showError() {
   const { message, line } = error!;
@@ -114,7 +124,7 @@ function load(next: string) {
   inputs.hidden = !takesInput(next);
   panel.load(next);
   kitchen.book.load(next, title);
-  caption.textContent = '▶ を押すと調理を始めます';
+  caption.textContent = '再生を押すと、お手本の調理が始まります';
 
   worker = new Worker(new URL('./chef/worker.ts', import.meta.url), { type: 'module' });
   worker.onmessage = ({ data }: MessageEvent<WorkerResponse>) => {
@@ -131,8 +141,8 @@ function load(next: string) {
 
 select.append(...RECIPES.map(({ label }, i) => new Option(label, String(i))));
 select.onchange = () => {
-  const recipe: (typeof RECIPES)[number] =
-    select.value === 'mine' ? { label: '自分のレシピ', source: mine } : RECIPES[Number(select.value)];
+  const recipe: { source: string; inputs?: string } =
+    select.value === 'mine' ? { source: mine } : RECIPES[Number(select.value)];
   inputs.value = recipe.inputs ?? '';
   load(recipe.source);
 };
@@ -158,6 +168,11 @@ $('edit').onclick = () => {
 
 const playMode: PlayMode = new PlayMode({
   hud: $('hud'),
+  status: $('status'),
+  onRetry: () => {
+    leaveKitchen();
+    startCooking();
+  },
   walker,
   animator,
   kitchen,
@@ -173,14 +188,30 @@ const playMode: PlayMode = new PlayMode({
 });
 
 const setup = $<HTMLFormElement>('setup');
-const playRecipe = $<HTMLSelectElement>('play-recipe');
 const playInputs = $<HTMLInputElement>('play-inputs');
 const field = (id: string) => $<HTMLInputElement>(id).value;
+const choice = (name: string) => setup.querySelector<HTMLInputElement>(`input[name="${name}"]:checked`)!.value;
 
 /** メニューのレシピ欄を、今読み込んでいるレシピに合わせる */
 function syncMenu() {
-  playRecipe.replaceChildren(...[...select.options].map((o) => new Option(o.text, o.value)));
-  playRecipe.value = select.value;
+  $('recipe-cards').replaceChildren(...[...select.options].map((option) => {
+    const recipe = RECIPES[Number(option.value)];
+    const radio = el('input');
+    radio.type = 'radio';
+    radio.name = 'recipe';
+    radio.checked = option.value === select.value;
+    radio.onchange = () => {
+      select.value = option.value;
+      select.dispatchEvent(new Event('change'));
+      syncMenu();
+      setup.querySelector<HTMLInputElement>('input[name="recipe"]:checked')?.focus();
+    };
+    const level = el('span', 'level');
+    level.title = '手順の複雑さ';
+    for (let i = 0; i < 3; i++) level.append(el('i', i < (recipe?.level ?? 0) ? 'on' : ''));
+    return el('label', 'recipe-card', radio,
+      el('span', '', el('b', '', option.text), el('small', '', recipe?.about ?? '自分で作ったレシピ'), level));
+  }));
   playInputs.value = inputs.value;
   $('play-inputs-row').hidden = !takesInput(source);
 }
@@ -189,11 +220,20 @@ function openMenu() {
   player.pause();
   syncMenu();
   setup.hidden = false;
+  document.body.classList.add('in-menu');
+  kitchen.setInset(setup.offsetWidth); // キッチンがメニューに隠れないようにする
+}
+
+function closeMenu() {
+  setup.hidden = true;
+  document.body.classList.remove('in-menu');
+  kitchen.setInset(0);
+  if (!$('panel').hidden) panel.show(true);
 }
 
 /** 料理を始める前に、自動再生と画面の状態を片付ける */
 function enterKitchen() {
-  setup.hidden = true;
+  closeMenu();
   (document.activeElement as HTMLElement | null)?.blur();
   worker?.terminate();
   player.reset();
@@ -209,6 +249,7 @@ function enterKitchen() {
 function leaveKitchen() {
   cookMode.stop();
   playMode.stop();
+  $('look').hidden = true;
   animator.origin = undefined;
   figure.leave();
   document.body.classList.remove('cooking', 'hard');
@@ -217,24 +258,33 @@ function leaveKitchen() {
 }
 
 $('cooking').onclick = openMenu;
-playRecipe.onchange = () => {
-  select.value = playRecipe.value;
-  select.dispatchEvent(new Event('change'));
-  syncMenu();
+
+/** 後ろから → 目線 → 全体 の順に切り替える */
+function switchView() {
+  const follow = kitchen.follow!;
+  follow.mode = nextView(follow.mode);
+  follow.reset();
+  showView();
+}
+function showView() {
+  $('view').querySelector('span')!.textContent = `視点: ${VIEW_LABELS[kitchen.follow!.mode]}`;
+}
+bindLookSettings($('look'), $('sense'), (settings) => (kitchen.follow!.settings = settings));
+$('view').onclick = () => {
+  $('view').blur();
+  switchView();
 };
+showView();
 playInputs.oninput = () => {
   inputs.value = playInputs.value;
   load(source);
 };
-$('watch').onclick = () => {
-  setup.hidden = true;
-};
+$('watch').onclick = closeMenu;
 $('free').onclick = () => {
   enterKitchen();
-  cookMode.start(field('cook-name'), field('cook-color'));
+  cookMode.start(field('cook-name'), choice('color'));
 };
-setup.onsubmit = (event) => {
-  event.preventDefault();
+function startCooking() {
   const numbers = inputs.value.split(/[\s,、]+/).filter(Boolean).map(Number);
   let cooked: ReturnType<typeof PlayMode.cook>;
   try {
@@ -243,7 +293,7 @@ setup.onsubmit = (event) => {
     caption.textContent = failure instanceof Error ? failure.message : String(failure);
     return;
   }
-  const easy = field('level') === 'easy';
+  const easy = choice('level') === 'easy';
   enterKitchen();
   document.body.classList.toggle('hard', !easy);
   const title = cooked.recipe.title;
@@ -251,8 +301,13 @@ setup.onsubmit = (event) => {
   kitchen.overview();
   panel.load(source);
   kitchen.book.load(source, title, easy);
-  figure.appear(field('cook-name').trim() || 'ななし', field('cook-color'));
+  figure.appear(field('cook-name').trim() || 'ななし', choice('color'));
   playMode.start(cooked, easy);
+}
+
+setup.onsubmit = (event) => {
+  event.preventDefault();
+  startCooking();
 };
 
 /** text があれば、作ったレシピを最初から再生できる状態にする */
@@ -276,7 +331,11 @@ addEventListener('keydown', (event) => {
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (!setup.hidden) return;
   if (cookMode.active || playMode.active) {
-    if (walker.key(event, true)) event.preventDefault();
+    if (playMode.active && event.code === 'Escape' && !kitchen.book.isOpen) playMode.togglePause();
+    else if (modalOpen()) return;
+    else if (event.code === 'KeyV') switchView();
+    else if (walker.key(event, true)) event.preventDefault();
+    else if (pressAction($('hud'), event.key)) event.preventDefault();
     else if (event.code === 'KeyR') kitchen.book.toggle();
     else if (event.code === 'Escape') kitchen.book.close();
     return;
@@ -290,5 +349,9 @@ addEventListener('keydown', (event) => {
   } else if (event.code === 'ArrowRight') stepButton.click();
 });
 
+for (const button of document.querySelectorAll<HTMLElement>('[data-icon]')) {
+  button.prepend(icon(button.dataset.icon as IconName));
+}
+setPlayButton(false);
 load(RECIPES[0].source);
 openMenu();
