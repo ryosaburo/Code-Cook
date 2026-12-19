@@ -47,12 +47,16 @@ button:disabled { opacity: 0.45; cursor: default; }
 }
 
 /* 料理人モード */
-body.cooking #controls > :not(#book, #cooking), body.cooking #edit, body.cooking #cooking { display: none; }
+body.hard #lines li small { display: none; }
+body.cooking #controls > :not(#book), body.cooking #edit { display: none; }
 #setup, #hud {
   position: fixed; padding: 14px 16px; border-radius: 14px;
   background: rgba(30, 22, 17, 0.88); color: #fdf3e1;
 }
-#setup { top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 10px; }
+#setup {
+  top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 10px;
+  width: min(420px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto; z-index: 1;
+}
 #setup input[type='color'] { padding: 2px; width: 64px; height: 36px; vertical-align: middle; }
 #hud {
   left: 404px; right: 12px; bottom: 80px; display: flex; flex-wrap: wrap; gap: 8px;

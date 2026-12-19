@@ -100,9 +100,9 @@ export class RecipeBook {
     this.apply();
   }
 
-  load(source: string, title: string) {
+  load(source: string, title: string, notes = true) {
     this.annotations = annotate(source);
-    this.pages = paginate(source, COLUMNS, ROWS, this.annotations.map((a) => a.note), NOTE_COLUMNS);
+    this.pages = paginate(source, COLUMNS, ROWS, this.annotations.map((a) => (notes ? a.note : undefined)), NOTE_COLUMNS);
     this.spread = 0;
     this.line = 0;
     this.error = false;

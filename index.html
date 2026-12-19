@@ -21,14 +21,23 @@
       </select>
       <button id="book">📖 レシピ本 (R)</button>
       <button id="toggle">✏️ 編集</button>
-      <button id="cooking">👨‍🍳 自分で作る</button>
+      <button id="cooking">🍳 メニュー</button>
     </div>
     <form id="setup" hidden>
-      <strong>料理人を作る</strong>
-      <label>名前 <input id="cook-name" maxlength="12" value="Ryo" /></label>
+      <strong>Code Cook — レシピを料理して再現しよう</strong>
+      <label>レシピ <select id="play-recipe"></select></label>
+      <label id="play-inputs-row" hidden>入力する数 <input id="play-inputs" inputmode="numeric" size="8" /></label>
+      <label>難易度
+        <select id="level">
+          <option value="easy">やさしい(説明と矢印あり)</option>
+          <option value="hard">むずかしい(行のハイライトだけ)</option>
+        </select>
+      </label>
+      <label>料理人の名前 <input id="cook-name" maxlength="12" value="Ryo" /></label>
       <label>服の色 <input id="cook-color" type="color" value="#2f6f6a" /></label>
-      <button type="submit">キッチンに立つ</button>
-      <button type="button" id="setup-cancel">やめる</button>
+      <button type="submit">🍳 料理を始める</button>
+      <button type="button" id="watch">お手本を見る</button>
+      <button type="button" id="free">自由に作る</button>
     </form>
     <div id="hud" hidden></div>
     <aside id="panel" hidden>

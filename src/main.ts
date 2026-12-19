@@ -14,8 +14,10 @@ import { Kitchen } from './scene/kitchen';
 import './style.css';
 import { describe } from './ui/caption';
 import { CookMode } from './ui/cookMode';
+import { PlayMode } from './ui/playMode';
 import { Player } from './ui/player';
 import { RecipePanel } from './ui/recipePanel';
+import { Walker } from './ui/walker';
 
 const RECIPES: { label: string; source: string; inputs?: string }[] = [
   { label: '階乗', source: factorial },
@@ -46,13 +48,15 @@ let error: { message: string; line: number } | undefined;
 const kitchen: Kitchen = new Kitchen($('stage'), (delta) => {
   animator.tick(delta);
   cookMode.tick(delta);
+  playMode.tick(delta);
 });
 const animator = new Animator(kitchen);
 const figure = new CookFigure();
 kitchen.scene.add(figure.group);
+const walker = new Walker(figure, kitchen);
 const cookMode: CookMode = new CookMode({
   hud: $('hud'),
-  cook: figure,
+  walker,
   animator,
   kitchen,
   caption,
@@ -152,14 +156,43 @@ $('edit').onclick = () => {
   else load(editor.value);
 };
 
+const playMode: PlayMode = new PlayMode({
+  hud: $('hud'),
+  walker,
+  animator,
+  kitchen,
+  caption,
+  highlight: (line) => {
+    panel.highlight(line);
+    kitchen.book.highlight(line);
+  },
+  onExit: () => {
+    leaveKitchen();
+    openMenu();
+  },
+});
+
 const setup = $<HTMLFormElement>('setup');
-$('cooking').onclick = () => {
+const playRecipe = $<HTMLSelectElement>('play-recipe');
+const playInputs = $<HTMLInputElement>('play-inputs');
+const field = (id: string) => $<HTMLInputElement>(id).value;
+
+/** メニューのレシピ欄を、今読み込んでいるレシピに合わせる */
+function syncMenu() {
+  playRecipe.replaceChildren(...[...select.options].map((o) => new Option(o.text, o.value)));
+  playRecipe.value = select.value;
+  playInputs.value = inputs.value;
+  $('play-inputs-row').hidden = !takesInput(source);
+}
+
+function openMenu() {
+  player.pause();
+  syncMenu();
   setup.hidden = false;
-  $<HTMLInputElement>('cook-name').select();
-};
-$('setup-cancel').onclick = () => (setup.hidden = true);
-setup.onsubmit = (event) => {
-  event.preventDefault();
+}
+
+/** 料理を始める前に、自動再生と画面の状態を片付ける */
+function enterKitchen() {
   setup.hidden = true;
   (document.activeElement as HTMLElement | null)?.blur();
   worker?.terminate();
@@ -171,32 +204,79 @@ setup.onsubmit = (event) => {
   $('edit').textContent = '編集';
   document.body.classList.add('cooking');
   panel.show(true);
-  cookMode.start($<HTMLInputElement>('cook-name').value, $<HTMLInputElement>('cook-color').value);
+}
+
+function leaveKitchen() {
+  cookMode.stop();
+  playMode.stop();
+  animator.origin = undefined;
+  figure.leave();
+  document.body.classList.remove('cooking', 'hard');
+  panel.show(false);
+  load(source);
+}
+
+$('cooking').onclick = openMenu;
+playRecipe.onchange = () => {
+  select.value = playRecipe.value;
+  select.dispatchEvent(new Event('change'));
+  syncMenu();
+};
+playInputs.oninput = () => {
+  inputs.value = playInputs.value;
+  load(source);
+};
+$('watch').onclick = () => {
+  setup.hidden = true;
+};
+$('free').onclick = () => {
+  enterKitchen();
+  cookMode.start(field('cook-name'), field('cook-color'));
+};
+setup.onsubmit = (event) => {
+  event.preventDefault();
+  const numbers = inputs.value.split(/[\s,、]+/).filter(Boolean).map(Number);
+  let cooked: ReturnType<typeof PlayMode.cook>;
+  try {
+    cooked = PlayMode.cook(source, numbers);
+  } catch (failure) {
+    caption.textContent = failure instanceof Error ? failure.message : String(failure);
+    return;
+  }
+  const easy = field('level') === 'easy';
+  enterKitchen();
+  document.body.classList.toggle('hard', !easy);
+  const title = cooked.recipe.title;
+  animator.reset(title);
+  kitchen.overview();
+  panel.load(source);
+  kitchen.book.load(source, title, easy);
+  figure.appear(field('cook-name').trim() || 'ななし', field('cook-color'));
+  playMode.start(cooked, easy);
 };
 
 /** text があれば、作ったレシピを最初から再生できる状態にする */
 function stopCooking(text?: string) {
-  cookMode.stop();
-  document.body.classList.remove('cooking');
-  panel.show(false);
   if (text) {
     let option = select.querySelector<HTMLOptionElement>('option[value="mine"]');
     if (!option) select.append((option = new Option('自分のレシピ', 'mine')));
     mine = text;
     select.value = 'mine';
     inputs.value = '';
+    source = text;
   }
-  load(text ?? source);
+  leaveKitchen();
+  if (!text) openMenu();
 }
 
-addEventListener('keyup', (event) => cookMode.key(event, false));
-addEventListener('blur', () => cookMode.release());
+addEventListener('keyup', (event) => walker.key(event, false));
+addEventListener('blur', () => walker.release());
 addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (!setup.hidden) return;
-  if (cookMode.active) {
-    if (cookMode.key(event, true)) event.preventDefault();
+  if (cookMode.active || playMode.active) {
+    if (walker.key(event, true)) event.preventDefault();
     else if (event.code === 'KeyR') kitchen.book.toggle();
     else if (event.code === 'Escape') kitchen.book.close();
     return;
@@ -211,3 +291,4 @@ addEventListener('keydown', (event) => {
 });
 
 load(RECIPES[0].source);
+openMenu();
