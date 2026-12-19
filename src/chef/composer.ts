@@ -15,9 +15,9 @@ const PLAIN = {
   pour: 'Pour contents of the mixing bowl into the baking dish.',
 };
 
-export const titleOf = (cook: string) => `${cook.replace(/[.\r\n]/g, ' ').trim() || 'Nameless'} Special`;
+export const titleOf = (cook: string, dish = 'Special') => `${cook.replace(/[.\r\n]/g, ' ').trim() || 'Nameless'} ${dish}`;
 
-export function compose(cook: string, actions: Action[], served: boolean): string {
+export function compose(cook: string, actions: Action[], served: boolean, dish?: string): string {
   // Chef の材料は名前ごとに値が1つなので、値が違えば別の名前にする
   const names = new Map<string, string>();
   const ingredients: string[] = [];
@@ -37,7 +37,7 @@ export function compose(cook: string, actions: Action[], served: boolean): strin
       ? `${action.op[0].toUpperCase()}${action.op.slice(1)} ${nameOf(action.item)} ${PREPOSITION[action.op]} mixing bowl.`
       : PLAIN[action.op],
   );
-  const blocks = [`${titleOf(cook)}.`, ['Ingredients.', ...ingredients].join('\n'), ['Method.', ...method].join('\n')];
+  const blocks = [`${titleOf(cook, dish)}.`, ['Ingredients.', ...ingredients].join('\n'), ['Method.', ...method].join('\n')];
   if (served) blocks.push('Serves 1.');
   return `${blocks.join('\n\n')}\n`;
 }

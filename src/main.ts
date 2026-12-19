@@ -15,7 +15,7 @@ import { Kitchen } from './scene/kitchen';
 import './style.css';
 import { describe } from './ui/caption';
 import { CookMode } from './ui/cookMode';
-import { el, modalOpen, pressAction } from './ui/hud';
+import { el, hideModal, modalOpen, pressAction } from './ui/hud';
 import { bindLookSettings } from './ui/lookSettings';
 import { icon, type IconName } from './ui/icons';
 import { PlayMode } from './ui/playMode';
@@ -23,6 +23,7 @@ import { Player } from './ui/player';
 import { RecipePanel } from './ui/recipePanel';
 import { Versus } from './ui/versus';
 import { Walker } from './ui/walker';
+import { showZukan } from './ui/zukan';
 import { seeded, type Match } from './chef/versus';
 
 const RECIPES: { label: string; source: string; inputs?: string; about: string; level: number }[] = [
@@ -297,6 +298,10 @@ function showManual(show: boolean) {
   $('manual').hidden = !show;
   $('manual-toggle').setAttribute('aria-expanded', String(show));
 }
+$('zukan').onclick = () => {
+  showManual(false);
+  showZukan();
+};
 $('manual-toggle').onclick = () => showManual(Boolean($('manual').hidden));
 
 function closeMenu() {
@@ -413,12 +418,18 @@ addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (!setup.hidden) {
-    if (event.code === 'Escape') showManual(false);
+    if (event.code === 'Escape') {
+      showManual(false);
+      if (document.querySelector('#modal .zukan')) hideModal();
+    }
     return;
   }
   if (cookMode.active || playMode.active) {
     if (playMode.active && event.code === 'Escape' && !kitchen.book.isOpen) playMode.togglePause();
-    else if (modalOpen()) return;
+    else if (modalOpen()) {
+      if (cookMode.active && event.code === 'Escape') hideModal();
+      return;
+    }
     else if (kitchen.book.isOpen) {
       // 読んでいる間は、歩いたり操作したりしない
       if (event.code === 'KeyR' || event.code === 'Escape') kitchen.book.close();

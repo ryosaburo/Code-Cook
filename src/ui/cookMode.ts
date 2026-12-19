@@ -1,4 +1,5 @@
 import { compose, titleOf, type Action, type Held } from '../chef/composer';
+import { judgeDish } from '../chef/dishRules';
 import { run } from '../chef/interpreter';
 import { parse } from '../chef/parser';
 import type { ChefEvent } from '../chef/types';
@@ -6,8 +7,10 @@ import type { Animator } from '../scene/animator';
 import type { Kitchen } from '../scene/kitchen';
 import { describe } from './caption';
 import { colorOf } from '../scene/foods';
-import { actionBar, hudButton } from './hud';
+import { dishImage } from '../scene/dishes';
+import { actionBar, el, hideModal, hudButton, showModal } from './hud';
 import { TARGETS, type Spot, type Walker } from './walker';
+import { discover, showZukan } from './zukan';
 
 const FRIDGE_ITEMS = [
   { base: 'flour', label: '小麦粉', liquid: false },
@@ -35,6 +38,7 @@ export class CookMode {
   private name = '';
   private actions: Action[] = [];
   private served = false;
+  private dish?: ReturnType<typeof judgeDish>;
   private events = 0;
   private held?: Held;
   private busy = false;
@@ -52,6 +56,7 @@ export class CookMode {
     this.session++;
     this.actions = [];
     this.served = false;
+    this.dish = undefined;
     this.events = 0;
     this.held = undefined;
     this.busy = false;
@@ -72,6 +77,7 @@ export class CookMode {
     this.options.animator.origin = undefined;
     this.options.hud.hidden = true;
     this.options.status.hidden = true;
+    hideModal();
   }
 
   tick(delta: number) {
@@ -84,7 +90,7 @@ export class CookMode {
   }
 
   private get source() {
-    return compose(this.name, this.actions, this.served);
+    return compose(this.name, this.actions, this.served, this.dish?.title);
   }
 
   /** 操作を1つ足して、増えた分のイベントを再生する */
@@ -92,7 +98,8 @@ export class CookMode {
     if (this.busy || this.served) return;
     const { animator, walker: { cook }, caption } = this.options;
     const actions = action === 'serve' ? this.actions : [...this.actions, action];
-    const source = compose(this.name, actions, action === 'serve');
+    const dish = action === 'serve' ? judgeDish(actions) : undefined;
+    const source = compose(this.name, actions, action === 'serve', dish?.title);
     const events: ChefEvent[] = [];
     let seed = 1; // Mix の結果が、やり直すたびに変わらないようにする
     const random = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -105,9 +112,10 @@ export class CookMode {
     }
     this.actions = actions;
     this.served = action === 'serve';
+    this.dish = dish;
     const event = events.slice(this.events).at(-1)!;
     this.events = events.length;
-    this.options.onRecipe(source, titleOf(this.name));
+    this.options.onRecipe(source, titleOf(this.name, dish?.title));
     caption.textContent = describe(event);
 
     if (this.spot && this.spot !== 'none') cook.face(...TARGETS[this.spot]);
@@ -123,8 +131,22 @@ export class CookMode {
       if (session !== this.session) return;
       this.busy = false;
       this.render();
+      if (dish) this.celebrate(dish);
     });
     this.render();
+  }
+
+  /** できた料理を図鑑に載せて見せる */
+  private celebrate({ id, label, title }: ReturnType<typeof judgeDish>) {
+    const fresh = discover(id);
+    this.options.walker.release();
+    showModal(
+      el('h2', '', `${label}ができた!`),
+      dishImage(titleOf(this.name, title)),
+      el('p', 'note', id === 'mystery' ? 'どの料理にもならない組み合わせでした' : fresh ? '新しい料理を図鑑に登録しました' : '図鑑に登録済みの料理です'),
+      hudButton('図鑑を見る', showZukan),
+      hudButton('閉じる', hideModal, { className: 'primary' }),
+    );
   }
 
   private render() {
@@ -135,7 +157,7 @@ export class CookMode {
     let extra: HTMLElement | undefined;
 
     if (this.served) {
-      title = 'できあがり!';
+      title = `${this.dish!.label}ができた!`;
       actions = [hudButton('このレシピを再生する', () => this.options.onExit(this.source), { disabled, icon: 'play', className: 'primary' })];
     } else if (this.spot === 'fridge') {
       title = '数を決めて、材料を手に持つ';
@@ -180,7 +202,13 @@ export class CookMode {
       actions = [hudButton(poured ? '盛り付けて完成' : '先にボウルから注ぐ', () => this.act('serve'), { disabled: disabled || !poured })];
     }
 
-    status.replaceChildren(hudButton('やめる', () => this.options.onExit(), { icon: 'menu' }));
+    status.replaceChildren(
+      hudButton('図鑑', () => {
+        this.options.walker.release();
+        showZukan();
+      }, { icon: 'book' }),
+      hudButton('やめる', () => this.options.onExit(), { icon: 'menu' }),
+    );
     status.hidden = false;
     const parts = actionBar(title, actions, '自由に作る');
     if (extra) parts.splice(1, 0, extra);

@@ -111,6 +111,8 @@ const DISHES: [RegExp, (group: THREE.Group) => void][] = [
     add(g, cylinder(0.045, 0.045, 0.8, 10), paint(0xd99b3c, 0.6), -0.24, 1.6).rotation.z = 0.4;
     fruit(g, 'banana', 0.2, -0.05, 1.45, 0.34);
   }],
+  [/omelette/i, omelette],
+  [/mystery/i, mystery],
   [/cookie/i, (g) => {
     const dough = paint(0xd9a45c, 0.85);
     const chip = paint(0x3d1f10, 0.4);
@@ -126,7 +128,7 @@ const DISHES: [RegExp, (group: THREE.Group) => void][] = [
   }],
 ];
 
-/** 名前の分からないレシピ(自由に作った物)は、オムライス */
+/** 名前の分からないレシピは、オムライス */
 function omelette(g: THREE.Group) {
   add(g, cylinder(0.85, 0.75, 0.07, 40), paint(0xf6f1e6, 0.25), 0, 0.04);
   const egg = add(g, ball(0.5), paint(0xffd23f, 0.35), 0, 0.27);
@@ -141,9 +143,22 @@ function omelette(g: THREE.Group) {
   for (let i = 0; i < 5; i++) add(g, ball(0.07), paint(0x3f8f3a, 0.8), 0.6 + Math.cos(i * 2.4) * 0.08, 0.14, 0.32 + Math.sin(i * 2.4) * 0.08);
 }
 
+/** どの料理にもならなかった組み合わせ */
+function mystery(g: THREE.Group) {
+  add(g, cylinder(0.85, 0.75, 0.07, 40), paint(0xf6f1e6, 0.25), 0, 0.04);
+  const goo = paint(0x6b4a7a, 0.35);
+  add(g, ball(0.45), goo, 0, 0.26).scale.set(1.2, 0.65, 1);
+  for (let i = 0; i < 6; i++) add(g, ball(0.17), goo, Math.cos(i * 1.1) * 0.42, 0.18, Math.sin(i * 1.1) * 0.32);
+  for (let i = 0; i < 5; i++) add(g, ball(0.06 + (i % 2) * 0.03), paint(0x8fd14f, 0.2), Math.cos(i * 2.4) * 0.22, 0.55 + (i % 3) * 0.04, Math.sin(i * 2.4) * 0.18);
+  add(g, cylinder(0.035, 0.035, 0.6, 8), paint(0x3a2a20, 0.8), 0.18, 0.72).rotation.z = -0.5;
+}
+
 export function createDish(title: string): THREE.Group {
   const group = new THREE.Group();
-  (DISHES.find(([pattern]) => pattern.test(title))?.[1] ?? omelette)(group);
+  // 料理人の名前に料理名が入っていても、末尾の料理名を優先する
+  const match = DISHES.find(([pattern]) => new RegExp(`(?:${pattern.source})[a-z]*$`, 'i').test(title))
+    ?? DISHES.find(([pattern]) => pattern.test(title));
+  (match?.[1] ?? omelette)(group);
   return group;
 }
 

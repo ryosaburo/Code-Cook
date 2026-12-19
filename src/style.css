@@ -202,6 +202,13 @@ small { font-size: 11px; color: var(--muted); }
   #manual { top: 100px; left: 14px; width: auto; max-height: calc(100vh - 114px); }
 }
 
+/* 料理図鑑 */
+.card:has(.zukan) { width: min(720px, 100%); }
+.zukan { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.zukan li { display: flex; flex-direction: column; gap: 3px; padding: 8px; border-radius: 8px; background: var(--enamel-2); }
+.zukan .dish-image { height: 90px; }
+.zukan .unknown .dish-image { filter: brightness(0); opacity: 0.45; }
+
 /* 一時停止と結果 */
 #modal {
   position: fixed; inset: 0; z-index: 3; display: grid; place-items: center; padding: 14px;
