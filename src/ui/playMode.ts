@@ -36,6 +36,7 @@ type Options = {
 export class PlayMode {
   active = false;
   private recipe?: Recipe;
+  private lines: string[] = [];
   private events: ChefEvent[] = [];
   private index = 0;
   private easy = true;
@@ -69,13 +70,13 @@ export class PlayMode {
     const program = parse(source);
     const events: ChefEvent[] = [];
     run(program, (event) => events.push(event), { inputs });
-    return { recipe: program.main, events };
+    return { recipe: program.main, events, lines: source.split(/\r?\n/) };
   }
 
-  start({ recipe, events }: ReturnType<typeof PlayMode.cook>, easy: boolean) {
+  start({ recipe, events, lines }: ReturnType<typeof PlayMode.cook>, easy: boolean) {
     this.active = true;
     this.session++;
-    Object.assign(this, { recipe, events, easy, index: 0, held: undefined, busy: false, auto: false, spot: 'none' });
+    Object.assign(this, { recipe, events, lines, easy, index: 0, held: undefined, busy: false, auto: false, spot: 'none' });
     Object.assign(this, { mistakes: 0, elapsed: 0, finished: false, paused: false, output: '' });
     hideModal();
     this.done.clear();
@@ -302,6 +303,12 @@ export class PlayMode {
       }, { icon: 'auto', className: 'special' }));
     }
     const note = this.held ? `手に持っている材料: ${this.held}` : '';
-    this.options.hud.replaceChildren(...actionBar(title, actions, note, this.index / this.events.length));
+    const parts = actionBar(title, actions, note, this.index / this.events.length);
+    // レシピを閉じていても、次の命令は分かるようにする
+    const line = this.events[this.index].line;
+    const order = el('div', 'order', el('code', '', this.lines[line - 1]?.trim() ?? ''));
+    if (this.easy) order.append(el('small', '', this.hint()));
+    parts.splice(1, 0, order);
+    this.options.hud.replaceChildren(...parts);
   }
 }

@@ -50,9 +50,19 @@ kbd {
 
 #topbar, #status { position: fixed; top: 14px; right: 14px; display: flex; gap: 10px; align-items: stretch; }
 body.cooking #topbar { top: auto; bottom: 14px; right: 14px; flex-direction: column; }
-body:not(.cooking) #view, body:not(.cooking) #sense { display: none; }
+body:not(.cooking) #view, body:not(.cooking) #sense, body:not(.cooking) #toggle kbd { display: none; }
+body.cooking:not(.with-panel) #hud { left: 14px; }
+body.cooking:not(.with-panel) #caption { left: 50%; }
+body.cooking #caption { bottom: 230px; }
+.order {
+  display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; padding: 7px 10px; border-radius: 6px;
+  background: #ffd666; color: #1d140a;
+}
+.order code { font: 700 14px/1.4 ui-monospace, Menlo, monospace; }
+.order small { color: inherit; }
+body.with-panel .order { display: none; }
 #look {
-  position: fixed; right: 14px; bottom: 176px; z-index: 1; width: 260px; padding: 14px;
+  position: fixed; right: 14px; bottom: 226px; z-index: 1; width: 260px; padding: 14px;
   display: flex; flex-direction: column; gap: 10px; font-size: 13px;
   background: var(--enamel); border: 1px solid var(--brass-soft); border-radius: 12px; box-shadow: var(--shadow);
 }
@@ -61,7 +71,7 @@ body:not(.cooking) #view, body:not(.cooking) #sense { display: none; }
 #look input[type='range'] { flex: 1; min-width: 0; padding: 0; background: none; border: 0; accent-color: var(--brass); }
 #look input[type='checkbox'] { accent-color: var(--brass); }
 #look output { width: 3.2em; text-align: right; font-variant-numeric: tabular-nums; }
-body.cooking #toggle, body.cooking #cooking, body.cooking #controls, body.cooking #edit { display: none; }
+body.cooking #cooking, body.cooking #controls, body.cooking #edit { display: none; }
 body.in-menu #topbar, body.in-menu #controls, body.in-menu #caption { visibility: hidden; }
 
 .stat {
@@ -128,7 +138,7 @@ body.hard #lines li small { display: none; }
   background: var(--enamel); border: 1px solid var(--brass-soft); border-radius: 12px; box-shadow: var(--shadow);
   display: flex; flex-direction: column; gap: 10px;
 }
-body.cooking #caption { left: calc(50% + 100px); bottom: 190px; }
+body.cooking #caption { left: calc(50% + 100px); }
 .bar-head { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: baseline; gap: 4px 12px; }
 .bar-head strong { font-size: 17px; color: #ffd666; }
 .bar-note { font-size: 12px; color: var(--muted); }

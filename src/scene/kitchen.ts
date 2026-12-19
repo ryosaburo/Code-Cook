@@ -22,7 +22,7 @@ const TARGET = new THREE.Vector3(0.4, 2, 0);
 const COOK_CAMERA = new THREE.Vector3(0.4, 15.5, 16.5);
 const COOK_TARGET = new THREE.Vector3(0.4, -1, 0.9);
 /** レシピ本の置き場所(調理台の中心からの相対座標) */
-const BOOK = new THREE.Vector3(0.4, COUNTER_TOP, 1.15);
+const BOOK = new THREE.Vector3(4.45, COUNTER_TOP, 1.25); // 台の右端
 
 export class Kitchen {
   readonly scene = new THREE.Scene();

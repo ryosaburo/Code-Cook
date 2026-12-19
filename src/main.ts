@@ -43,7 +43,11 @@ const caption = $('caption');
 const editor = $<HTMLTextAreaElement>('editor');
 const inputs = $<HTMLInputElement>('inputs');
 
-const panel = new RecipePanel($('panel'), $('lines'), (width) => kitchen.setInset(width));
+const panel = new RecipePanel($('panel'), $('lines'), (width) => {
+  kitchen.setInset(width);
+  document.body.classList.toggle('with-panel', width > 0);
+});
+let showRecipe = false; // 料理中にレシピを開いておくか
 let worker: Worker | undefined;
 let source = '';
 let mine = ''; // 料理人が作ったレシピ
@@ -156,7 +160,14 @@ stepButton.onclick = () => player.step();
 $('restart').onclick = () => load(source);
 speed.onchange = () => player.setSpeed(Number(speed.value));
 $('book').onclick = () => kitchen.book.toggle();
-$('toggle').onclick = () => panel.toggle();
+function toggleRecipe() {
+  panel.toggle();
+  if (document.body.classList.contains('cooking')) showRecipe = !$('panel').hidden;
+}
+$('toggle').onclick = () => {
+  $('toggle').blur();
+  toggleRecipe();
+};
 $('edit').onclick = () => {
   editor.hidden = !editor.hidden;
   $('lines').hidden = !editor.hidden;
@@ -242,7 +253,7 @@ function enterKitchen() {
   $('lines').hidden = false;
   $('edit').textContent = '編集';
   document.body.classList.add('cooking');
-  panel.show(true);
+  panel.show(showRecipe);
 }
 
 function leaveKitchen() {
@@ -333,6 +344,7 @@ addEventListener('keydown', (event) => {
     if (playMode.active && event.code === 'Escape' && !kitchen.book.isOpen) playMode.togglePause();
     else if (modalOpen()) return;
     else if (event.code === 'KeyV') switchView();
+    else if (event.code === 'KeyQ') toggleRecipe();
     else if (walker.key(event, true)) event.preventDefault();
     else if (pressAction($('hud'), event.key)) event.preventDefault();
     else if (event.code === 'KeyR') kitchen.book.toggle();

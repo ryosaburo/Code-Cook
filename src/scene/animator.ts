@@ -84,7 +84,7 @@ export class Animator {
 
   /** ループの回数の札は、道具立ての上に出す */
   private placeCounter(station: number) {
-    this.counter.position.set(STATION_X[station], COUNTER_TOP + 2.05, -1.47);
+    this.counter.position.set(STATION_X[station] - 4.48, COUNTER_TOP + 2.05, 0.32);
   }
 
   private prop<T extends THREE.Object3D>(object: T): T {

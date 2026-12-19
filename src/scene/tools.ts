@@ -99,13 +99,13 @@ export type ToolName = 'whisk' | 'spoon' | 'spatula' | 'ladle' | 'knife' | 'pin'
 
 /** 定位置の位置と向き(調理台の中心からの相対座標、y は天板の上) */
 const REST: Record<ToolName, { at: [number, number, number]; turn: [number, number, number] }> = {
-  whisk: { at: [-0.12, 0.12, -1.5], turn: [-0.12, 0, 0.22] },
-  spoon: { at: [0.14, 0.12, -1.55], turn: [-0.2, 0, -0.18] },
-  spatula: { at: [0.02, 0.12, -1.35], turn: [0.2, 0.3, -0.05] },
-  ladle: { at: [0.02, 0.12, -1.55], turn: [-0.05, 0, -0.14] },
-  knife: { at: [1.75, 0.16, -1.35], turn: [-Math.PI / 2, 0, 0.25] },
-  pin: { at: [-1.35, 0.17, -1.6], turn: [0, 0.12, 0] },
-  pan: { at: [-4.45, 0.24, -0.75], turn: [0, 0, 0] },
+  whisk: { at: [-4.62, 0.12, 0.3], turn: [-0.12, 0, 0.22] },
+  spoon: { at: [-4.36, 0.12, 0.25], turn: [-0.2, 0, -0.18] },
+  spatula: { at: [-4.48, 0.12, 0.45], turn: [0.2, 0.3, -0.05] },
+  ladle: { at: [-4.48, 0.12, 0.22], turn: [-0.05, 0, -0.14] },
+  knife: { at: [-4.3, 0.16, 1.2], turn: [-Math.PI / 2, 0, 0] },
+  pin: { at: [-4.35, 0.27, 1.65], turn: [0, 0, 0] },
+  pan: { at: [-4.45, 0.24, -0.9], turn: [0, -Math.PI / 2, 0] }, // 持ち手は奥へ
 };
 
 export class Toolset {
@@ -120,18 +120,18 @@ export class Toolset {
     // 道具立て
     const crock = CERAMIC.clone();
     crock.side = THREE.DoubleSide;
-    part(this.group, new THREE.CylinderGeometry(0.42, 0.36, 0.62, 28, 1, true), crock, 0, 0.31, -1.47);
-    part(this.group, cylinder(0.36, 0.36, 0.04), CERAMIC, 0, 0.02, -1.47);
-    part(this.group, new THREE.TorusGeometry(0.42, 0.03, 8, 36), GRIP, 0, 0.62, -1.47).rotation.x = Math.PI / 2;
+    part(this.group, new THREE.CylinderGeometry(0.42, 0.36, 0.62, 28, 1, true), crock, -4.48, 0.31, 0.32);
+    part(this.group, cylinder(0.36, 0.36, 0.04), CERAMIC, -4.48, 0.02, 0.32);
+    part(this.group, new THREE.TorusGeometry(0.42, 0.03, 8, 36), GRIP, -4.48, 0.62, 0.32).rotation.x = Math.PI / 2;
     // まな板とコンロ
-    part(this.group, new THREE.BoxGeometry(1.7, 0.1, 0.85), WOOD, 1.8, 0.05, -1.35);
-    part(this.group, new THREE.BoxGeometry(1.2, 0.14, 1.2), IRON, -4.45, 0.07, -0.75);
-    part(this.group, new THREE.TorusGeometry(0.34, 0.045, 8, 32), BLADE, -4.45, 0.17, -0.75).rotation.x = Math.PI / 2;
+    part(this.group, new THREE.BoxGeometry(1.6, 0.1, 0.95), WOOD, -4.35, 0.05, 1.42);
+    part(this.group, new THREE.BoxGeometry(1.2, 0.14, 1.1), IRON, -4.45, 0.07, -0.9);
+    part(this.group, new THREE.TorusGeometry(0.34, 0.045, 8, 32), BLADE, -4.45, 0.17, -0.9).rotation.x = Math.PI / 2;
     for (let i = 0; i < 8; i++) {
       const angle = (i / 8) * Math.PI * 2;
       part(this.flame, new THREE.ConeGeometry(0.07, 0.18, 8), FLAME, Math.cos(angle) * 0.3, 0, Math.sin(angle) * 0.3);
     }
-    this.flame.position.set(-4.45, 0.24, -0.75);
+    this.flame.position.set(-4.45, 0.24, -0.9);
     this.group.add(this.flame);
     this.reset();
   }
