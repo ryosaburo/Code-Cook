@@ -292,7 +292,15 @@ function openMenu() {
   kitchen.setInset(setup.offsetWidth); // キッチンがメニューに隠れないようにする
 }
 
+/** タイトル画面の操作マニュアルを出し入れする */
+function showManual(show: boolean) {
+  $('manual').hidden = !show;
+  $('manual-toggle').setAttribute('aria-expanded', String(show));
+}
+$('manual-toggle').onclick = () => showManual(Boolean($('manual').hidden));
+
 function closeMenu() {
+  showManual(false);
   setup.hidden = true;
   document.body.classList.remove('in-menu');
   kitchen.setInset(0);
@@ -404,7 +412,10 @@ addEventListener('blur', () => walker.release());
 addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
-  if (!setup.hidden) return;
+  if (!setup.hidden) {
+    if (event.code === 'Escape') showManual(false);
+    return;
+  }
   if (cookMode.active || playMode.active) {
     if (playMode.active && event.code === 'Escape' && !kitchen.book.isOpen) playMode.togglePause();
     else if (modalOpen()) return;

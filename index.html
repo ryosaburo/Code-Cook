@@ -32,6 +32,7 @@
     <form id="setup" hidden>
       <header>
         <h1>CODE COOK</h1>
+        <button type="button" id="manual-toggle" class="btn" data-icon="book" aria-controls="manual" aria-expanded="false"><span>操作方法</span></button>
         <p>レシピはプログラム。料理して実行しよう。</p>
       </header>
       <fieldset>
@@ -65,6 +66,27 @@
         <button type="button" id="watch" class="btn" data-icon="eye"><span>お手本を見る</span></button>
         <button type="button" id="free" class="btn" data-icon="edit"><span>自由に作る</span></button>
       </div>
+      <section id="manual" aria-labelledby="manual-title" hidden>
+        <h2 id="manual-title">操作マニュアル</h2>
+        <h3>遊び方</h3>
+        <ol>
+          <li>光っている行が、次にこなす命令</li>
+          <li>材料は左奥の冷蔵庫から取り出す</li>
+          <li>調理台の左(ボウル)か右(焼き皿)で、下のボタンから操作を選ぶ</li>
+          <li>最後に焼き皿の前で「盛り付ける」と完成</li>
+        </ol>
+        <h3>キーボードとマウス</h3>
+        <dl>
+          <dt><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> / 矢印</dt><dd>歩く(後ろから・目線の視点では、左右で向きを変える)</dd>
+          <dt><kbd>Shift</kbd></dt><dd>押しながら移動で走る</dd>
+          <dt>ドラッグ</dt><dd>見回す(後ろから・目線の視点)</dd>
+          <dt><kbd>V</kbd></dt><dd>視点を切り替える</dd>
+          <dt><kbd>1</kbd>〜<kbd>9</kbd></dt><dd>下のボタンを押す</dd>
+          <dt><kbd>Q</kbd></dt><dd>レシピを開く・閉じる</dd>
+          <dt><kbd>R</kbd></dt><dd>レシピ本を開く・閉じる(本のクリックでも)</dd>
+          <dt><kbd>Esc</kbd></dt><dd>一時停止</dd>
+        </dl>
+      </section>
     </form>
     <div id="hud" hidden></div>
     <div id="look" hidden>
