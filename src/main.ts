@@ -21,7 +21,9 @@ import { icon, type IconName } from './ui/icons';
 import { PlayMode } from './ui/playMode';
 import { Player } from './ui/player';
 import { RecipePanel } from './ui/recipePanel';
+import { Versus } from './ui/versus';
 import { Walker } from './ui/walker';
+import { seeded, type Match } from './chef/versus';
 
 const RECIPES: { label: string; source: string; inputs?: string; about: string; level: number }[] = [
   { label: '階乗', source: factorial, about: '5! をくり返しで作る', level: 2 },
@@ -56,6 +58,7 @@ let error: { message: string; line: number } | undefined;
 const kitchen: Kitchen = new Kitchen($('stage'), (delta) => {
   cookMode.tick(delta);
   playMode.tick(delta);
+  versus.tick(delta);
 });
 const animator = new Animator(kitchen);
 const figure = new CookFigure();
@@ -176,7 +179,25 @@ $('edit').onclick = () => {
   else load(editor.value);
 };
 
+const readInputs = () => inputs.value.split(/[\s,、]+/).filter(Boolean).map(Number);
+const versus: Versus = new Versus({
+  kitchen,
+  panel: $('rival'),
+  profile: () => ({ name: field('cook-name').trim() || 'ななし', color: choice('color') }),
+  recipe: () => ({ source, inputs: readInputs(), easy: choice('level') === 'easy' }),
+  begin: (match) => {
+    if (cookMode.active || playMode.active) leaveKitchen();
+    return startCooking(match);
+  },
+  snapshot: () => playMode.snapshot,
+  exit: () => {
+    leaveKitchen();
+    openMenu();
+  },
+});
+
 const playMode: PlayMode = new PlayMode({
+  versus,
   hud: $('hud'),
   status: $('status'),
   onRetry: () => {
@@ -192,6 +213,7 @@ const playMode: PlayMode = new PlayMode({
     kitchen.book.highlight(line);
   },
   onExit: () => {
+    versus.leave();
     leaveKitchen();
     openMenu();
   },
@@ -294,31 +316,34 @@ $('free').onclick = () => {
   enterKitchen();
   cookMode.start(field('cook-name'), choice('color'));
 };
-function startCooking() {
-  const numbers = inputs.value.split(/[\s,、]+/).filter(Boolean).map(Number);
+/** match があれば、対戦で配られた問題を料理する */
+function startCooking(match?: Match): boolean {
+  const text = match?.source ?? source;
   let cooked: ReturnType<typeof PlayMode.cook>;
   try {
-    cooked = PlayMode.cook(source, numbers);
+    cooked = PlayMode.cook(text, match?.inputs ?? readInputs(), match && seeded(match.seed));
   } catch (failure) {
     caption.textContent = failure instanceof Error ? failure.message : String(failure);
-    return;
+    return false;
   }
-  const easy = choice('level') === 'easy';
+  const easy = match?.easy ?? choice('level') === 'easy';
   enterKitchen();
   document.body.classList.toggle('hard', !easy);
   const title = cooked.recipe.title;
   animator.reset(title);
   kitchen.overview();
-  panel.load(source);
-  kitchen.book.load(source, title, easy);
+  panel.load(text);
+  kitchen.book.load(text, title, easy);
   figure.appear(field('cook-name').trim() || 'ななし', choice('color'));
   playMode.start(cooked, easy);
+  return true;
 }
 
 setup.onsubmit = (event) => {
   event.preventDefault();
   startCooking();
 };
+$('versus').onclick = () => versus.lobby();
 
 /** text があれば、作ったレシピを最初から再生できる状態にする */
 function stopCooking(text?: string) {

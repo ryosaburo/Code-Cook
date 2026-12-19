@@ -224,3 +224,17 @@ body.reading :is(#topbar, #status, #controls, #panel, #hud, #caption, #look) { v
   pointer-events: none;
 }
 body.reading #reading-hint { display: block; }
+
+/* 対戦 */
+#rival {
+  position: fixed; top: 84px; right: 14px; z-index: 1; width: 190px; display: grid; gap: 4px; padding: 8px 12px;
+  border-radius: 10px; background: var(--enamel); border: 2px solid var(--brass);
+}
+body.reading #rival { visibility: hidden; }
+.card .note { margin: 0; font-size: 13px; color: var(--muted); }
+.card .warn { margin: 0; font-size: 13px; color: #ff9a86; }
+.card .code { font: 900 44px/1.2 ui-monospace, Menlo, monospace; letter-spacing: 0.18em; color: #ffd666; user-select: all; }
+.join { display: flex; gap: 8px; }
+.join input { flex: 1; min-width: 0; text-transform: uppercase; text-align: center; font: 700 20px ui-monospace, Menlo, monospace; }
+.versus-row { display: grid; grid-template-columns: 1fr auto auto; gap: 10px; align-items: baseline; text-align: left; }
+.versus-row strong { font-size: 22px; color: #ffd666; }

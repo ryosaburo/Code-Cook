@@ -9,7 +9,7 @@ import { FRIDGE } from '../scene/fridge';
 import type { Kitchen } from '../scene/kitchen';
 import { colorOf } from '../scene/foods';
 import { describe } from './caption';
-import { actionBar, clock, el, hideModal, hudButton, showModal, stat } from './hud';
+import { actionBar, clock, el, hideModal, hudButton, modalOpen, showModal, stat } from './hud';
 import { icon } from './icons';
 import { TARGETS, type Spot, type Walker } from './walker';
 
@@ -31,6 +31,8 @@ type Options = {
   onExit: () => void;
   onRetry: () => void;
   status: HTMLElement;
+  /** 対戦中は、結果画面の代わりにこちらへ知らせる */
+  versus: { playing: boolean; finish: (result: { time: number; mistakes: number }) => void };
 };
 
 /** レシピの命令を、料理人を操作して1つずつ再現する */
@@ -48,6 +50,7 @@ export class PlayMode {
   private mistakes = 0;
   private elapsed = 0;
   private finished = false;
+  private startedAt = 0;
   private paused = false;
   private time?: HTMLElement;
   private session = 0;
@@ -68,10 +71,10 @@ export class PlayMode {
   }
 
   /** レシピに誤りがあるときは例外を投げる(状態は変えない) */
-  static cook(source: string, inputs: number[]) {
+  static cook(source: string, inputs: number[], random?: () => number) {
     const program = parse(source);
     const events: ChefEvent[] = [];
-    run(program, (event) => events.push(event), { inputs });
+    run(program, (event) => events.push(event), { inputs, random });
     return { recipe: program.main, events, lines: source.split(/\r?\n/) };
   }
 
@@ -81,6 +84,7 @@ export class PlayMode {
     Object.assign(this, { recipe, events, lines, easy, index: 0, held: undefined, busy: false, auto: false, spot: 'none' });
     Object.assign(this, { mistakes: 0, elapsed: 0, finished: false, paused: false, output: '' });
     hideModal();
+    this.startedAt = performance.now();
     this.done.clear();
     this.values.clear();
     this.options.kitchen.fridge.stock(
@@ -104,6 +108,17 @@ export class PlayMode {
   /** 一時停止と再開を切り替える */
   togglePause() {
     if (this.finished) return;
+    if (this.options.versus.playing) {
+      // 対戦中は、時間を止められない
+      if (modalOpen()) return hideModal();
+      this.options.walker.release();
+      showModal(
+        el('h2', '', '対戦中'),
+        hudButton('料理を続ける', () => hideModal(), { icon: 'play', className: 'primary' }),
+        hudButton('対戦をやめる', () => this.options.onExit(), { icon: 'menu' }),
+      );
+      return;
+    }
     this.paused = !this.paused;
     if (!this.paused) return hideModal();
     this.options.walker.release();
@@ -118,7 +133,8 @@ export class PlayMode {
   tick(delta: number) {
     if (!this.active || this.paused) return;
     if (!this.finished) {
-      this.elapsed += delta * 1000;
+      // 対戦では実際の経過時間を使う(タブを隠しても止まらない)
+      this.elapsed = this.options.versus.playing ? performance.now() - this.startedAt : this.elapsed + delta * 1000;
       if (this.time) this.time.textContent = clock(this.elapsed);
     }
     const spot = this.options.walker.tick(delta);
@@ -287,7 +303,24 @@ export class PlayMode {
     status.hidden = false;
   }
 
+  /** 対戦相手に送る、今の様子 */
+  get snapshot() {
+    const { x, z } = this.options.walker.cook.position;
+    const item = this.held === undefined ? undefined : this.values.get(this.held);
+    return {
+      x, z,
+      turn: this.options.walker.cook.group.rotation.y,
+      progress: this.events.length ? this.index / this.events.length : 0,
+      mistakes: this.mistakes,
+      held: item ? { name: this.held!, value: item.value ?? 0, liquid: item.kind === 'liquid' } : null,
+    };
+  }
+
   private showResult() {
+    if (this.options.versus.playing) {
+      this.options.versus.finish({ time: this.elapsed, mistakes: this.mistakes });
+      return;
+    }
     const rank = this.mistakes === 0 ? 3 : this.mistakes <= 3 ? 2 : 1;
     const stars = el('div', 'stars');
     for (let i = 0; i < 3; i++) stars.append(el('span', i < rank ? 'on' : '', icon('star')));

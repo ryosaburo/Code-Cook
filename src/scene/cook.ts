@@ -75,7 +75,7 @@ export class CookFigure {
   readonly direction = new THREE.Vector2();
   private readonly body: THREE.Object3D[];
 
-  constructor() {
+  constructor(ghost = false) {
     const add = (geometry: THREE.BufferGeometry, y: number) => {
       const mesh = shape(geometry, this.ink);
       mesh.position.y = y;
@@ -103,6 +103,13 @@ export class CookFigure {
     this.body = this.group.children.filter((child) => !this.arms.some((arm) => arm.root === child));
     this.label.position.set(0, 7.75, 0);
     this.group.userData.hideWhileReading = true;
+    // 対戦相手は半透明にして、自分と見分ける
+    if (ghost) {
+      Object.assign(this.ink, { transparent: true, opacity: 0.5, depthWrite: false });
+      const edges: THREE.Object3D[] = [];
+      this.group.traverse((o) => o instanceof THREE.Mesh && o.material === EDGE && edges.push(o));
+      for (const edge of edges) edge.removeFromParent();
+    }
     this.group.add(this.label);
     this.group.visible = false;
   }
@@ -183,10 +190,29 @@ export class CookFigure {
       group.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * (1 - Math.exp(-delta * 14));
     }
 
-    // 実際に進んだ距離で足を運ぶので、壁に向かって足踏みしない
-    const moved = Math.hypot(position.x - before.x, position.z - before.z);
-    const forward = velocity.x * Math.sin(group.rotation.y) + velocity.y * Math.cos(group.rotation.y);
-    this.phase += (moved / STRIDE) * (forward < -0.1 ? -1 : 1);
+    this.step(delta, position.x - before.x, position.z - before.z, velocity.x, velocity.y);
+  }
+
+  /** 通信で届いた位置へ寄せながら、同じように手足を動かす(対戦相手) */
+  shadow(target: { x: number; z: number; turn: number }, delta: number) {
+    const { position, group } = this;
+    this.time += delta;
+    const ease = 1 - Math.exp(-delta * 14);
+    const dx = (target.x - position.x) * ease;
+    const dz = (target.z - position.z) * ease;
+    position.x += dx;
+    position.z += dz;
+    const difference = target.turn - group.rotation.y;
+    group.rotation.y += Math.atan2(Math.sin(difference), Math.cos(difference)) * ease;
+    this.step(delta, dx, dz, dx, dz);
+  }
+
+  /** 実際に進んだ距離で足を運ぶので、壁に向かって足踏みしない */
+  private step(delta: number, dx: number, dz: number, vx: number, vz: number) {
+    const moved = Math.hypot(dx, dz);
+    const angle = this.group.rotation.y;
+    const backward = vx * Math.sin(angle) + vz * Math.cos(angle) < -0.1 * Math.hypot(vx, vz);
+    this.phase += (moved / STRIDE) * (backward ? -1 : 1);
     const pace = delta > 0 ? Math.min(moved / delta / SPEED, DASH / SPEED) : 0;
     this.stride += (pace - this.stride) * (1 - Math.exp(-delta * 10));
     this.working = Math.max(this.working - delta, 0);
