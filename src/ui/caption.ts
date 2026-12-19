@@ -24,6 +24,9 @@ export function describe(event: ChefEvent): string {
     case 'setAside': return 'ループを途中で抜ける';
     case 'serveWith':
       return event.phase === 'call' ? `補助レシピ「${event.recipe}」を作る` : '補助レシピのボウルを持ち帰る';
+    case 'take': return `冷蔵庫から ${ingredient} を出す(入力: ${value})`;
+    case 'addDry': return `乾いた材料の合計(${value})を${bowl}に入れる`;
+    case 'refrigerate': return '冷蔵庫に入れて、調理を終える';
     case 'serves': return `盛り付け: ${event.output || '(出力なし)'}`;
   }
 }

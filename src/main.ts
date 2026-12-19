@@ -1,5 +1,9 @@
+import { parse } from './chef/parser';
 import type { WorkerRequest, WorkerResponse } from './chef/types';
 import factorial from './recipes/factorial.chef?raw';
+import factorialInput from './recipes/factorial-input.chef?raw';
+import fibonacci from './recipes/fibonacci.chef?raw';
+import power from './recipes/power.chef?raw';
 import hello from './recipes/hello.chef?raw';
 import sauce from './recipes/sauce.chef?raw';
 import shuffle from './recipes/shuffle.chef?raw';
@@ -11,8 +15,11 @@ import { describe } from './ui/caption';
 import { Player } from './ui/player';
 import { RecipePanel } from './ui/recipePanel';
 
-const RECIPES = [
+const RECIPES: { label: string; source: string; inputs?: string }[] = [
   { label: '階乗', source: factorial },
+  { label: '好きな数の階乗', source: factorialInput, inputs: '5' },
+  { label: 'べき乗', source: power, inputs: '2 10' },
+  { label: 'フィボナッチ', source: fibonacci, inputs: '10' },
   { label: '合計・カウントダウン', source: sum },
   { label: '順番の入れ替え', source: shuffle },
   { label: 'Hello', source: hello },
@@ -26,6 +33,7 @@ const stepButton = $<HTMLButtonElement>('step');
 const speed = $<HTMLSelectElement>('speed');
 const caption = $('caption');
 const editor = $<HTMLTextAreaElement>('editor');
+const inputs = $<HTMLInputElement>('inputs');
 
 const panel = new RecipePanel($('panel'), $('lines'), (width) => kitchen.setInset(width));
 let worker: Worker | undefined;
@@ -56,6 +64,15 @@ function showError() {
   kitchen.book.highlight(line, true);
 }
 
+function takesInput(text: string): boolean {
+  try {
+    const { main, aux } = parse(text);
+    return [main, ...aux.values()].some((r) => r.method.some((ins) => ins.op === 'take'));
+  } catch {
+    return false; // 構文エラーは実行時に表示する
+  }
+}
+
 /** レシピを Worker で実行し直して、最初から再生できる状態にする */
 function load(next: string) {
   source = next;
@@ -64,6 +81,7 @@ function load(next: string) {
   player.reset();
   const title = next.trim().split('\n')[0]?.replace(/\.$/, '') ?? '';
   animator.reset(title);
+  inputs.hidden = !takesInput(next);
   panel.load(next);
   kitchen.book.load(next, title);
   caption.textContent = '▶ を押すと調理を始めます';
@@ -76,11 +94,23 @@ function load(next: string) {
       player.close();
     }
   };
-  worker.postMessage({ source: next } satisfies WorkerRequest);
+  // 数字以外は NaN になり、実行時にエラーとして表示される
+  const numbers = inputs.value.split(/[\s,、]+/).filter(Boolean).map(Number);
+  worker.postMessage({ source: next, inputs: numbers } satisfies WorkerRequest);
 }
 
 select.append(...RECIPES.map(({ label }, i) => new Option(label, String(i))));
-select.onchange = () => load(RECIPES[Number(select.value)].source);
+select.onchange = () => {
+  const recipe = RECIPES[Number(select.value)];
+  inputs.value = recipe.inputs ?? '';
+  load(recipe.source);
+};
+inputs.oninput = () => load(source);
+inputs.onkeydown = (event) => {
+  if (event.key !== 'Enter' || event.isComposing) return;
+  inputs.blur();
+  playButton.click();
+};
 playButton.onclick = () => (player.playing ? player.pause() : player.play());
 stepButton.onclick = () => player.step();
 $('restart').onclick = () => load(source);
@@ -96,7 +126,7 @@ $('edit').onclick = () => {
 };
 
 addEventListener('keydown', (event) => {
-  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLSelectElement) return;
+  if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
   if (event.code === 'KeyR') kitchen.book.toggle();
   else if (event.code === 'Escape') kitchen.book.close();

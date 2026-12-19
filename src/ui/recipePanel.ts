@@ -1,3 +1,5 @@
+import { annotate, split } from '../chef/annotate';
+
 /** レシピ本文を重ねて表示し、実行中の行を目立たせる */
 export class RecipePanel {
   private rows: HTMLElement[] = [];
@@ -13,10 +15,24 @@ export class RecipePanel {
   }
 
   load(source: string) {
+    const annotations = annotate(source);
     this.rows = source.replace(/\n$/, '').split('\n').map((text, index) => {
       const row = document.createElement('li');
       row.dataset.no = String(index + 1);
-      row.textContent = text;
+      const { spans, note } = annotations[index];
+      const body = document.createElement('div');
+      body.append(...split(text, spans).map((part) => {
+        const span = document.createElement('span');
+        if (part.style) span.className = `ink-${part.style}`;
+        span.textContent = part.text;
+        return span;
+      }));
+      if (note) {
+        const small = document.createElement('small');
+        small.textContent = note;
+        body.append(small);
+      }
+      row.append(body);
       return row;
     });
     this.list.replaceChildren(...this.rows);

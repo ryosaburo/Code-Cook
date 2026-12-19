@@ -1,5 +1,6 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
+import { annotate, split, type Annotation, type Style } from '../chef/annotate';
 import { paginate, type Row } from './pages';
 
 const W = 1.1; // 1ページの幅
@@ -8,6 +9,12 @@ const CANVAS = { width: 770, height: 1050 };
 const COLUMNS = 36;
 const ROWS = 21;
 const LINE = 44;
+const NOTE_COLUMNS = 44; // 説明は文字が小さいので多く入る
+/** 紙の上での色 */
+const INK: Record<Style, string> = {
+  title: '#7b2d26', heading: '#7b2d26', move: '#1f5f99', calc: '#b0360f',
+  shuffle: '#6d3a9c', loop: '#1c7a4a', serve: '#8a5a00', ingredient: '#8c2f5e',
+};
 
 const LEATHER = new THREE.MeshStandardMaterial({ color: 0x7b2d26, roughness: 0.6 });
 const PAPER = new THREE.MeshStandardMaterial({ color: 0xf6ecd4, roughness: 0.9 });
@@ -45,6 +52,7 @@ export class RecipeBook {
   private readonly front = canvasTexture(512, 700);
   private readonly pageFaces: THREE.Mesh[];
   private pages: Row[][] = [];
+  private annotations: Annotation[] = [];
   private spread = 0;
   private line = 0;
   private error = false;
@@ -93,7 +101,8 @@ export class RecipeBook {
   }
 
   load(source: string, title: string) {
-    this.pages = paginate(source, COLUMNS, ROWS);
+    this.annotations = annotate(source);
+    this.pages = paginate(source, COLUMNS, ROWS, this.annotations.map((a) => a.note), NOTE_COLUMNS);
     this.spread = 0;
     this.line = 0;
     this.error = false;
@@ -202,15 +211,29 @@ export class RecipeBook {
           ctx.fillStyle = this.error ? '#c0392b' : '#f2b134';
           ctx.fillRect(24, y - LINE / 2, CANVAS.width - 48, LINE);
         }
-        ctx.fillStyle = current && this.error ? '#fff' : '#3b2a1a';
+        const plain = current && this.error ? '#fff' : '#3b2a1a';
+        ctx.textAlign = 'left';
+        if (row.note) {
+          ctx.fillStyle = current ? plain : '#6b523a';
+          ctx.font = '25px system-ui, sans-serif';
+          ctx.fillText(row.text, 108, y - 4);
+          return;
+        }
+        ctx.fillStyle = plain;
         ctx.font = '22px ui-monospace, Menlo, monospace';
         ctx.textAlign = 'right';
         ctx.globalAlpha = 0.45;
         if (row.first) ctx.fillText(String(row.no), 70, y);
         ctx.globalAlpha = 1;
-        ctx.font = '30px ui-monospace, Menlo, monospace';
         ctx.textAlign = 'left';
-        ctx.fillText(row.text, 86, y);
+        let x = 86;
+        for (const part of split(row.text, this.annotations[row.no - 1]?.spans ?? [], row.start)) {
+          ctx.font = `${part.style && part.style !== 'ingredient' ? 'bold ' : ''}30px ui-monospace, Menlo, monospace`;
+          // 目立たせている行は、読みやすさを優先して1色にする
+          ctx.fillStyle = current || !part.style ? plain : INK[part.style];
+          ctx.fillText(part.text, x, y);
+          x += ctx.measureText(part.text).width;
+        }
       });
 
       ctx.fillStyle = '#9a7b55';

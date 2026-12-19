@@ -141,7 +141,8 @@ export class Animator {
       tl.to(object.scale, { x: scale, y: scale, z: scale, duration: 0.18, yoyo: true, repeat: 1 }, at);
 
     switch (event.op) {
-      case 'put': {
+      case 'put':
+      case 'addDry': {
         const view = bowl.view(after[0]);
         view.position.copy(shelf().sub(bowl.group.position).sub(station.group.position));
         view.visible = false;
@@ -258,6 +259,21 @@ export class Animator {
         tl.to(bowl.shell.position, { x: 0, y: 0, duration: 0.4 }, '>');
         tl.to(bowl.shell.rotation, { z: 0, duration: 0.4 }, '<');
         tl.call(() => void bowl.contents.position.set(0, 0, 0));
+        break;
+      }
+      case 'take': {
+        const ghost = fromShelf();
+        fly(ghost, station.group.position.clone().add(new THREE.Vector3(0, 2.6, 0.8)), 0);
+        pop(ghost, 1.6, '>');
+        tl.to({}, { duration: 0.4 });
+        break;
+      }
+      case 'refrigerate': {
+        tl.call(() => {
+          this.whisking = false;
+          this.counter.setText('冷蔵庫へ: 調理終了');
+        });
+        tl.to({}, { duration: 0.6 });
         break;
       }
       case 'loopStart':

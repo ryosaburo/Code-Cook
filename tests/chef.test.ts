@@ -63,3 +63,34 @@ describe('エラー', () => {
     expect(() => cook(wrap('Fry the a. Fry until fried.'))).toThrow('打ち切りました');
   });
 });
+
+describe('入力と追加の命令', () => {
+  const withInputs = (source: string, inputs: number[]) => run(parse(source), () => {}, { inputs });
+  const t = (method: string) => `T.\n\nIngredients.\n1 g a\n2 g b\n3 ml c\nn\n\nMethod.\n${method}\n\nServes 1.`;
+  const pour = 'Pour contents of the mixing bowl into the baking dish.';
+
+  it.each([
+    ['factorial-input', [6], '720'],
+    ['factorial-input', [0], '1'],
+    ['power', [2, 10], '1024'],
+    ['fibonacci', [10], '55'],
+    ['fibonacci', [1], '1'],
+    ['fibonacci', [0], '0'],
+  ] as const)('%s %j', (name, inputs, expected) => {
+    expect(withInputs(recipe(name), [...inputs])).toBe(expected);
+  });
+  it('入力が足りない・不正なら行番号つきのエラー', () => {
+    const source = t('Take n from refrigerator.');
+    for (const inputs of [[], [NaN], [-1]]) {
+      expect(() => withInputs(source, inputs)).toThrowError(expect.objectContaining({ line: 10 }));
+    }
+  });
+  it('Add dry ingredients は乾いた材料だけ足す', () => {
+    expect(withInputs(t(`Add dry ingredients to mixing bowl. ${pour}`), [])).toBe('3');
+  });
+  it('Refrigerate はそこで終わり、時間があれば出力する', () => {
+    const put = `Put a into mixing bowl. ${pour}`;
+    expect(withInputs(t(`${put} Refrigerate. Put b into mixing bowl.`), [])).toBe('');
+    expect(withInputs(t(`${put} Refrigerate for 1 hour. ${pour}`), [])).toBe('1');
+  });
+});

@@ -19,16 +19,18 @@ type Extra = Partial<Omit<ChefEvent, 'step' | 'line' | 'op' | 'before' | 'after'
 export function run(
   program: Program,
   emit: (event: ChefEvent) => void,
-  options: { maxSteps?: number; random?: () => number } = {},
+  options: { maxSteps?: number; random?: () => number; inputs?: number[] } = {},
 ): string {
   const maxSteps = options.maxSteps ?? MAX_STEPS;
   const random = options.random ?? Math.random;
   let step = 0;
   let nextId = 1;
+  const inputs = [...(options.inputs ?? [])];
 
   const clone = (item: Item): Item => ({ ...item, id: nextId++ });
 
-  function cook(recipe: Recipe, state: KitchenState, depth: number): void {
+  /** Refrigerate で終えたときは、出力する焼き皿の枚数を返す */
+  function cook(recipe: Recipe, state: KitchenState, depth: number): number | undefined {
     const ingredients = new Map<string, Ingredient>(
       [...recipe.ingredients].map(([name, ing]) => [name, { ...ing }]),
     );
@@ -97,6 +99,27 @@ export function run(
           send({ ...about(ins.ingredient), bowl: ins.bowl });
           break;
         }
+        case 'take': {
+          const value = inputs.shift();
+          if (value === undefined) throw new ChefError(`「${ins.ingredient}」の入力が足りません`, line);
+          if (!Number.isSafeInteger(value) || value < 0) throw new ChefError('入力は0以上の整数にしてください', line);
+          get(ins.ingredient).value = value;
+          send(about(ins.ingredient));
+          break;
+        }
+        case 'addDry': {
+          const value = [...ingredients.values()]
+            .filter((ing) => ing.kind === 'dry')
+            .reduce((sum, ing) => sum + (ing.value ?? 0), 0);
+          if (bowl(ins.bowl).length >= MAX_ITEMS) throw new ChefError('ボウルがあふれました', line);
+          const item: Item = { id: nextId++, name: 'dry ingredients', value, kind: 'dry' };
+          bowl(ins.bowl).unshift(item);
+          send({ ingredient: item.name, value, kind: item.kind, bowl: ins.bowl });
+          break;
+        }
+        case 'refrigerate':
+          send({ count: ins.hours });
+          return ins.hours ?? 0;
         case 'liquefy': {
           if (ins.ingredient !== undefined) {
             get(ins.ingredient).kind = 'liquid';
@@ -186,17 +209,19 @@ export function run(
 
   const state: KitchenState = { bowls: {}, dishes: {} };
   const { main } = program;
-  cook(main, state, 0);
+  const refrigerated = cook(main, state, 0);
 
-  if (!main.serves) return '';
+  const dishes = refrigerated ?? main.serves?.count;
+  if (!dishes) return '';
+  const servesLine = main.serves?.line ?? main.line;
   const before = snapshot(state);
   const parts: string[] = [];
   let lastWasNumber = false;
-  for (let n = 1; n <= main.serves.count; n++) {
+  for (let n = 1; n <= dishes; n++) {
     for (const item of state.dishes[n]?.splice(0) ?? []) {
       if (item.kind === 'liquid') {
         if (item.value < 0 || item.value > 0x10ffff) {
-          throw new ChefError(`${item.value} は文字にできません`, main.serves.line);
+          throw new ChefError(`${item.value} は文字にできません`, servesLine);
         }
         parts.push(String.fromCodePoint(item.value));
         lastWasNumber = false;
@@ -208,7 +233,7 @@ export function run(
   }
   const output = parts.join('');
   emit({
-    step: ++step, line: main.serves.line, op: 'serves', depth: 0, recipe: main.title,
+    step: ++step, line: servesLine, op: 'serves', depth: 0, recipe: main.title,
     before, after: snapshot(state), output,
   });
   return output;

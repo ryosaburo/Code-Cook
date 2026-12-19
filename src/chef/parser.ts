@@ -19,6 +19,9 @@ export type Instruction = { line: number } & (
   | { op: 'loopEnd'; verbed: string; ingredient?: string; start: number }
   | { op: 'setAside'; end: number }
   | { op: 'serveWith'; recipe: string }
+  | { op: 'take'; ingredient: string }
+  | { op: 'addDry'; bowl: number }
+  | { op: 'refrigerate'; hours?: number }
 );
 
 export type Recipe = {
@@ -173,8 +176,12 @@ function parseMethod(lines: Line[], recipe: Recipe): Instruction[] {
 
   for (const { text, no: line } of toSentences(lines)) {
     let m: RegExpMatchArray | null;
-    if ((m = text.match(re(`(Take .+ from refrigerator|Add dry ingredients.*|Refrigerate.*)`)))) {
-      throw new ChefError(`この命令はまだ未対応です: ${m[1]}`, line);
+    if ((m = text.match(re(`Take (.+?) from (?:the )?refrigerator`)))) {
+      method.push({ op: 'take', ingredient: need(m[1], line), line });
+    } else if ((m = text.match(re(`Add dry ingredients(?: (?:to|into) ${BOWL})?`)))) {
+      method.push({ op: 'addDry', bowl: num(m[1]), line });
+    } else if ((m = text.match(re(`Refrigerate(?: for (\\d+) hours?)?`)))) {
+      method.push({ op: 'refrigerate', hours: m[1] ? Number(m[1]) : undefined, line });
     } else if ((m = text.match(re(`(Put|Fold) (.+?) into ${BOWL}`)))) {
       const op = m[1].toLowerCase() as 'put' | 'fold';
       method.push({ op, ingredient: need(m[2], line), bowl: num(m[3]), line });

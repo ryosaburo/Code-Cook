@@ -20,7 +20,8 @@ export type KitchenState = {
 export type ChefOp =
   | 'put' | 'fold' | 'add' | 'remove' | 'combine' | 'divide'
   | 'liquefy' | 'stir' | 'mix' | 'clean' | 'pour'
-  | 'loopStart' | 'loopEnd' | 'setAside' | 'serveWith' | 'serves';
+  | 'loopStart' | 'loopEnd' | 'setAside' | 'serveWith' | 'serves'
+  | 'take' | 'addDry' | 'refrigerate';
 
 export type ChefEvent = {
   step: number;
@@ -47,7 +48,7 @@ export type ChefEvent = {
   phase?: 'call' | 'return';
 };
 
-export type WorkerRequest = { source: string };
+export type WorkerRequest = { source: string; inputs: number[] };
 
 export type WorkerResponse =
   | { type: 'event'; event: ChefEvent }

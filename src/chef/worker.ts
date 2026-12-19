@@ -6,7 +6,7 @@ const post = (message: WorkerResponse) => self.postMessage(message);
 
 self.onmessage = ({ data }: MessageEvent<WorkerRequest>) => {
   try {
-    const output = run(parse(data.source), (event) => post({ type: 'event', event }));
+    const output = run(parse(data.source), (event) => post({ type: 'event', event }), { inputs: data.inputs });
     post({ type: 'done', output });
   } catch (error) {
     const line = error instanceof ChefError ? error.line : 0;

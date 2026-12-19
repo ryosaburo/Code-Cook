@@ -7,7 +7,7 @@ html, body { margin: 0; height: 100%; overflow: hidden; font-family: system-ui, 
 #controls {
   position: fixed; top: 12px; right: 12px; display: flex; flex-wrap: wrap; gap: 8px; justify-content: flex-end;
 }
-button, select {
+button, select, input {
   font: inherit; padding: 8px 14px; border: 0; border-radius: 10px;
   background: rgba(255, 250, 240, 0.94); color: #3b2a1a; cursor: pointer;
 }
@@ -25,6 +25,17 @@ button:disabled { opacity: 0.45; cursor: default; }
 #lines { list-style: none; }
 #lines li { display: flex; gap: 10px; padding: 0 6px; border-radius: 4px; white-space: pre-wrap; }
 #lines li::before { content: attr(data-no); min-width: 2ch; text-align: right; opacity: 0.4; }
+#lines li small { display: block; font: 12px/1.5 system-ui, sans-serif; opacity: 0.65; margin-bottom: 3px; }
+.ink-title, .ink-heading { color: #ffd58a; font-weight: bold; }
+.ink-move { color: #8cc8ff; font-weight: bold; }
+.ink-calc { color: #ff9f7a; font-weight: bold; }
+.ink-shuffle { color: #cfa6ff; font-weight: bold; }
+.ink-loop { color: #7fe0a8; font-weight: bold; }
+.ink-serve { color: #ffd166; font-weight: bold; }
+.ink-ingredient { color: #ffb3d4; }
+/* 目立たせている行は1色にする */
+#lines li.current span, #lines li.error span { color: inherit; }
+#lines li.current small, #lines li.error small { opacity: 0.9; }
 #lines li.current { background: #f2b134; color: #241a12; }
 #lines li.error { background: #c0392b; color: #fff; }
 #editor { padding: 8px; border: 0; border-radius: 8px; resize: none; }

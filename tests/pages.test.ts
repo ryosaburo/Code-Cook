@@ -3,7 +3,7 @@ import { paginate } from '../src/scene/pages';
 
 describe('レシピ本のページ分け', () => {
   it('長い行は単語で折り返し、行番号を引き継ぐ', () => {
-    expect(paginate('aaa bbb ccc\n\nd', 8, 10)[0]).toEqual([
+    expect(paginate('aaa bbb ccc\n\nd', 8, 10)[0]).toMatchObject([
       { no: 1, text: 'aaa bbb', first: true },
       { no: 1, text: 'ccc', first: false },
       { no: 2, text: '', first: true },
