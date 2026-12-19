@@ -20,6 +20,11 @@ describe('料理人のお題', () => {
     expect(needsItem(tasks[1])).toBe(true);
     expect(tasks.at(-1)).toMatchObject({ op: 'serves', station: 'dish' });
   });
+  it('1減らすのは、材料を持たずに冷蔵庫でする', () => {
+    const countDown = tasksOf('factorial').find((t) => t.op === 'loopEnd')!;
+    expect(countDown).toEqual({ op: 'loopEnd', station: 'fridge', ingredient: 'eggs' });
+    expect(needsItem(countDown)).toBe(false);
+  });
   it('補助レシピは呼び出しだけが料理人の仕事', () => {
     expect(tasksOf('sauce').map((t) => t.op)).toEqual(['put', 'serveWith', 'add', 'pour', 'serves']);
   });

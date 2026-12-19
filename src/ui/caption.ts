@@ -20,7 +20,7 @@ export function describe(event: ChefEvent): string {
       return event.iteration === 0
         ? `${ingredient}が0になったのでループを抜ける`
         : `ループ${event.iteration}回目(${ingredient} = ${value})`;
-    case 'loopEnd': return ingredient ? `${ingredient}を1減らす(残り ${value})` : 'ループの先頭に戻る';
+    case 'loopEnd': return ingredient ? `冷蔵庫の ${ingredient} を1減らす(残り ${value})` : 'ループの先頭に戻る';
     case 'setAside': return 'ループを途中で抜ける';
     case 'serveWith':
       return event.phase === 'call' ? `補助レシピ「${event.recipe}」を作る` : '補助レシピのボウルを持ち帰る';

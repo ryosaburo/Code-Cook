@@ -37,7 +37,7 @@ export function explain(ins: Instruction): string {
     case 'clean': return `${bowl}を空にする`;
     case 'pour': return `${bowl}の中身を焼き皿${ins.dish}に流し込む`;
     case 'loopStart': return `${ins.ingredient} が0になるまで繰り返す`;
-    case 'loopEnd': return ins.ingredient ? `${ins.ingredient} を1減らして繰り返しの先頭へ` : '繰り返しの先頭へ戻る';
+    case 'loopEnd': return ins.ingredient ? `冷蔵庫の ${ins.ingredient} を1減らして繰り返しの先頭へ` : '繰り返しの先頭へ戻る';
     case 'setAside': return '繰り返しを途中で抜ける';
     case 'take': return `入力された数を ${ins.ingredient} の値にする`;
     case 'addDry': return `乾いた材料の値を全部足して${bowl}に入れる`;

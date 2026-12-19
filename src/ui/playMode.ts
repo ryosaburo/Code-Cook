@@ -20,7 +20,14 @@ const MARK: Record<Station, [number, number, number]> = {
   bowl: [TARGETS.bowl[0], 3.4, TARGETS.bowl[1]],
   dish: [TARGETS.dish[0], 3, TARGETS.dish[1]],
 };
+/** 行き先の床(料理人が立つ所) */
+const FLOOR_MARK: Record<Station, [number, number]> = {
+  fridge: [FRIDGE.x, FRIDGE.z + 2.4],
+  bowl: [TARGETS.bowl[0], 3.6],
+  dish: [TARGETS.dish[0], 3.6],
+};
 const AUTO_SPEED = 3;
+const HINT_AFTER = 3; // 同じ行でこの回数まちがえたら、行き先とボタンを光らせる
 
 type Options = {
   hud: HTMLElement;
@@ -55,6 +62,7 @@ export class PlayMode {
   private auto = false;
   private spot: Spot = 'none';
   private mistakes = 0;
+  private stepMisses = 0; // 今の行でのミス
   private elapsed = 0;
   private finished = false;
   private startedAt = 0;
@@ -73,7 +81,16 @@ export class PlayMode {
     new THREE.MeshBasicMaterial({ color: 0xffd23f }),
   );
 
+  private readonly ring = new THREE.Mesh(
+    new THREE.RingGeometry(0.85, 1.3, 40),
+    new THREE.MeshBasicMaterial({ color: 0xffd23f, transparent: true, opacity: 0.85 }),
+  );
+
   constructor(private readonly options: Options) {
+    this.ring.rotation.x = -Math.PI / 2;
+    this.ring.visible = false;
+    this.ring.userData.hideWhileReading = true;
+    options.kitchen.scene.add(this.ring);
     this.marker.rotation.x = Math.PI;
     this.marker.visible = false;
     this.marker.userData.hideWhileReading = true;
@@ -111,7 +128,7 @@ export class PlayMode {
   stop() {
     this.active = false;
     this.session++;
-    this.marker.visible = false;
+    this.marker.visible = this.ring.visible = false;
     this.options.hud.hidden = true;
     this.options.status.hidden = true;
     hideModal();
@@ -150,6 +167,7 @@ export class PlayMode {
       if (this.time) this.time.textContent = clock(this.elapsed);
     }
     const spot = this.options.walker.tick(delta);
+    this.ring.scale.setScalar(1 + Math.sin(Date.now() / 200) * 0.15);
     this.marker.rotation.y += delta * 3;
     this.marker.position.y += Math.sin(Date.now() / 200) * 0.01;
     if (spot !== this.spot) {
@@ -165,6 +183,7 @@ export class PlayMode {
 
   /** 操作の要らないイベントは自動で流し、次のお題で止まる */
   private advance() {
+    this.stepMisses = 0;
     const event = this.events[this.index];
     if (!event) {
       this.auto = false;
@@ -228,6 +247,7 @@ export class PlayMode {
     if (this.busy || this.fetching || !task) return;
     if (!matches(task, choice)) {
       this.mistakes++;
+      this.stepMisses++;
       this.options.caption.textContent = this.easy
         ? `ちがいます。今の行は「${this.hint()}」`
         : 'ちがいます。今の行を読み直そう';
@@ -237,6 +257,10 @@ export class PlayMode {
     this.done.add(this.events[this.index].line);
     this.options.walker.cook.face(...TARGETS[task.station]);
     this.play();
+  }
+
+  private get guiding() {
+    return this.easy && this.stepMisses >= HINT_AFTER;
   }
 
   private hint() {
@@ -270,15 +294,27 @@ export class PlayMode {
     const has = (op: string) => recipe.method.some((ins) => ins.op === op);
     const names = [...recipe.ingredients.keys()];
     const disabled = this.busy || this.fetching;
-    const act = (label: string, choice: Choice) => hudButton(label, () => this.choose(choice), { disabled });
+    // かんたんで何度もまちがえたら、次に押すボタンを光らせる
+    const guide = this.guiding && !disabled ? this.task : null;
+    const carry = !!guide && needsItem(guide) && this.held !== guide.ingredient; // 先に材料を取る
+    const glow = (button: HTMLButtonElement, on: boolean) => {
+      button.classList.toggle('hint', on);
+      return button;
+    };
+    const act = (label: string, choice: Choice) =>
+      glow(hudButton(label, () => this.choose(choice), { disabled }), !!guide && !carry && matches(guide, choice));
 
     if (this.spot === 'fridge') {
       return [
         ...names.map((name) => {
           const value = this.values.get(name)?.value;
-          return hudButton(`${name} ${value ?? '?'}`, () => this.hold(name), { disabled, swatch: colorOf(name) });
+          const button = hudButton(`${name} ${value ?? '?'}`, () => this.hold(name), { disabled, swatch: colorOf(name) });
+          return glow(button, carry && guide!.ingredient === name);
         }),
         ...(has('take') ? names.map((name) => act(`冷蔵庫から ${name}`, { op: 'take', ingredient: name })) : []),
+        ...names
+          .filter((name) => recipe.method.some((ins) => ins.op === 'loopEnd' && ins.ingredient === name))
+          .map((name) => act(`${name} を1減らす`, { op: 'loopEnd', ingredient: name })),
         ...(has('refrigerate') ? [act('しまって終える', { op: 'refrigerate' })] : []),
       ];
     }
@@ -289,15 +325,15 @@ export class PlayMode {
     if (ingredient) {
       const verbs: [string, Choice['op']][] = [
         ['入れる', 'put'], ['足す', 'add'], ['引く', 'remove'], ['掛ける', 'combine'], ['割る', 'divide'],
-        ['取り出して移す', 'fold'], ['液体にする', 'liquefy'], ['1減らす', 'loopEnd'],
+        ['取り出して移す', 'fold'], ['液体にする', 'liquefy'],
       ];
       return [
         ...verbs.map(([label, op]) => act(label, { op, ingredient })),
-        hudButton('手を空ける', () => {
+        glow(hudButton('手を空ける', () => {
           this.held = undefined;
           this.options.walker.cook.hold();
           this.render();
-        }, { disabled, className: 'quiet' }),
+        }, { disabled, className: 'quiet' }), !!guide && guide.station === 'bowl' && !needsItem(guide)),
       ];
     }
     const counts = [...new Set(this.events.flatMap((e) => (e.op === 'stir' && !e.depth ? [e.count!] : [])))];
@@ -369,12 +405,19 @@ export class PlayMode {
     // 矢印は、次に行く場所を指す
     const station = task && (needsItem(task) && this.held !== task.ingredient ? 'fridge' : task.station);
     this.marker.visible = this.easy && !!station;
-    if (station) this.marker.position.set(...MARK[station]);
+    this.ring.visible = this.guiding && !!station;
+    if (station) {
+      this.marker.position.set(...MARK[station]);
+      this.ring.position.set(FLOOR_MARK[station][0], -2.95, FLOOR_MARK[station][1]);
+    }
 
     this.renderStatus();
     this.options.hud.hidden = this.finished;
     if (this.finished) return;
-    const title = this.busy || this.fetching ? '調理中…' : this.easy && station ? `次は${PLACE[station]}へ` : '光っている行をこなそう';
+    const title = this.busy || this.fetching ? '調理中…' : this.easy && station
+      ? !this.guiding ? `次は${PLACE[station]}へ`
+        : station === this.spot ? '光っているボタンを押そう' : `次は${PLACE[station]}へ(床の光る輪)`
+      : '光っている行をこなそう';
     const actions = this.menu();
     if (task && this.done.has(this.events[this.index].line)) {
       actions.push(hudButton('おまかせ', () => {

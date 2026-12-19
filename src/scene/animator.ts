@@ -155,6 +155,8 @@ export class Animator {
       tl.call(() => void (view.visible = true));
       return view;
     };
+    // 補助レシピの台は冷蔵庫から離れているので、道具の動きだけにする
+    const countDown = event.op === 'loopEnd' && !!event.ingredient && !event.depth;
     const pop = (object: THREE.Object3D, scale: number, at: number | string) =>
       tl.to(object.scale, { x: scale, y: scale, z: scale, duration: 0.18, yoyo: true, repeat: 1 }, at);
 
@@ -301,10 +303,29 @@ export class Animator {
         tl.call(() => {
           this.counter.setText(leaving ? 'ループ終了' : `ループ ${event.iteration}回目`);
         });
-        // ループで材料の値が減ったことを見せる
-        if (event.op === 'loopEnd' && event.ingredient) {
-          const ghost = fromShelf();
-          fly(ghost, shelf().add(new THREE.Vector3(1.6, -0.6, 1.4)), '<', 0.35);
+        // 冷蔵庫の扉を開けて、材料の数が1つ減るところを見せる
+        if (countDown) {
+          const item = { name: event.ingredient!, value: event.value!, kind: event.kind! };
+          const stock = this.prop(new IngredientView({ ...item, value: item.value + 1 }));
+          const piece = this.prop(new IngredientView({ ...item, value: 0 }));
+          piece.hideLabel();
+          const front = fridge.inside.clone().add(new THREE.Vector3(1.9, -1.2, 1.4));
+          stock.position.copy(front);
+          piece.position.copy(front);
+          stock.visible = piece.visible = false;
+          tl.call(() => {
+            fridge.ensure(item.name, item.kind === 'liquid');
+            fridge.open();
+            stock.visible = true;
+          });
+          tl.call(() => {
+            stock.update(item);
+            piece.visible = true;
+          }, [], 0.55);
+          pop(stock, 0.7, 0.55);
+          fly(piece, front.clone().add(new THREE.Vector3(1.4, -1.6, 0.6)), 0.55, 0.45);
+          tl.to(piece.scale, { x: 0.01, y: 0.01, z: 0.01, duration: 0.2 }, '>-0.1');
+          tl.to({}, { duration: 0.5 });
         }
         break;
       }
@@ -357,7 +378,7 @@ export class Animator {
 
     const use = TOOL_FOR[event.op];
     const leavingLoop = event.op === 'loopStart' && event.iteration === 0;
-    if (use && !leavingLoop) station.tools.use(use.tool, tl, bowl.group.position, use.at);
+    if (use && !leavingLoop && !countDown) station.tools.use(use.tool, tl, bowl.group.position, use.at);
 
     // 何も動かない命令でも字幕が読める長さは確保する
     tl.to({}, { duration: 0.15 });
