@@ -10,7 +10,7 @@ export type Spot = Station | 'none';
 export const TARGETS: Record<Station, [number, number]> = {
   fridge: [FRIDGE.x, FRIDGE.z],
   bowl: [-2.3, 0.2],
-  dish: [2.7, 0.5],
+  dish: [2.3, 0.5],
 };
 
 /** 冷蔵庫の前、または調理台のまわり(左側はボウル、右側は焼き皿) */

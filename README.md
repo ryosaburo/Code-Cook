@@ -29,7 +29,7 @@ Beat the eggs until whisked.     ← 卵を 1 減らして先頭へ
 - 命令と違う操作は何も起きず、ミスとして数えます。
 - ループの判定と、補助レシピの中身は自動で進みます。
 - 一度こなした行は「おまかせ」で自動にできます。
-- 完成すると、出力、ミス数、タイムと、ミス数に応じた星が出ます(0回で3つ、3回以下で2つ)。
+- 完成すると、焼き皿にレシピ名の料理が現れ、料理の絵と出力、ミス数、タイムと、ミス数に応じた星が出ます(0回で3つ、3回以下で2つ)。
 
 | 難易度 | 表示されるヒント |
 | --- | --- |
@@ -184,7 +184,7 @@ src/
     animator.ts     イベントに応じた演出
     cook.ts         料理人
     fridge.ts       冷蔵庫
-    bowl.ts / ingredient.ts / foods.ts / tools.ts / label.ts
+    bowl.ts / ingredient.ts / foods.ts / dishes.ts / tools.ts / label.ts
     recipeBook.ts / pages.ts   3D のレシピ本
   ui/             画面の部品と各モード
     playMode.ts     料理を始める

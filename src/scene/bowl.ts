@@ -4,6 +4,8 @@ import { IngredientView, sizeOf } from './ingredient';
 import { createLabel } from './label';
 
 export const COUNTER_TOP = 1;
+/** 焼き皿の外寸と、縁の厚み */
+export const DISH = { width: 2.4, depth: 2.2, edge: 0.08 };
 const VISIBLE = 14; // これより下の材料は隠して「+N」と出す
 
 const BOWL_SHAPE = new THREE.LatheGeometry(
@@ -20,6 +22,7 @@ export class Vessel {
   readonly contents = new THREE.Group();
   readonly views = new Map<number, IngredientView>();
   private readonly more = createLabel('', { height: 0.28 });
+  private plated?: THREE.Object3D;
 
   constructor(readonly type: 'bowl' | 'dish', readonly number: number) {
     if (type === 'bowl') {
@@ -27,17 +30,18 @@ export class Vessel {
       mesh.receiveShadow = true;
       this.shell.add(mesh);
     } else {
-      const base = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.12, 1.3), CERAMIC);
+      const base = new THREE.Mesh(new THREE.BoxGeometry(DISH.width, 0.12, DISH.depth), CERAMIC);
       base.position.y = 0.06;
       this.shell.add(base);
-      for (const [w, d, x, z] of [[1.9, 0.08, 0, 0.65], [1.9, 0.08, 0, -0.65], [0.08, 1.3, 0.95, 0], [0.08, 1.3, -0.95, 0]]) {
+      const { width, depth, edge } = DISH;
+      for (const [w, d, x, z] of [[width, edge, 0, depth / 2], [width, edge, 0, -depth / 2], [edge, depth, width / 2, 0], [edge, depth, -width / 2, 0]]) {
         const wall = new THREE.Mesh(new THREE.BoxGeometry(w, 0.3, d), CERAMIC);
         wall.position.set(x, 0.18, z);
         this.shell.add(wall);
       }
     }
     const name = createLabel(`${type === 'bowl' ? 'ボウル' : '焼き皿'}${number}`, { height: 0.26 });
-    name.position.set(0, 0.05, 1.25);
+    name.position.set(0, 0.05, type === 'dish' ? DISH.depth / 2 + 0.3 : 1.25);
     this.group.add(this.shell, this.contents, name, this.more);
   }
 
@@ -62,6 +66,16 @@ export class Vessel {
   remove(id: number) {
     this.views.get(id)?.dispose();
     this.views.delete(id);
+  }
+
+  /** 中身の代わりに完成品を盛る。引数なしで片付ける */
+  plate(dish?: THREE.Object3D) {
+    this.plated?.removeFromParent();
+    this.plated = dish;
+    this.contents.visible = !dish;
+    if (!dish) return;
+    dish.position.y = 0.12;
+    this.shell.add(dish);
   }
 
   /** 状態に合わせて中身を置き直す */

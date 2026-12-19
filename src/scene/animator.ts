@@ -1,8 +1,9 @@
 import gsap from 'gsap';
 import * as THREE from 'three';
 import type { ChefEvent, Item, KitchenState } from '../chef/types';
-import { COUNTER_TOP, Vessel } from './bowl';
+import { COUNTER_TOP, Vessel, DISH } from './bowl';
 import { IngredientView } from './ingredient';
+import { createDish, fitScale } from './dishes';
 import { Kitchen, SHELF, STATION_X } from './kitchen';
 import { createLabel } from './label';
 import { Toolset, type ToolName } from './tools';
@@ -33,7 +34,7 @@ class Station {
     let vessel = this.vessels.get(key);
     if (!vessel) {
       vessel = new Vessel(type, number);
-      const x = type === 'bowl' ? -2.3 + (number - 1) * 2 : 2.7 + (number - 1) * 2.2;
+      const x = type === 'bowl' ? -2.3 + (number - 1) * 2 : 2.3 + (number - 1) * 2.6;
       vessel.group.position.set(x, 0, type === 'bowl' ? 0.2 : 0.5);
       this.vessels.set(key, vessel);
       this.group.add(vessel.group);
@@ -73,6 +74,7 @@ export class Animator {
     for (const station of this.stations) {
       station.sync({ bowls: {}, dishes: {} });
       station.tools.reset();
+      station.vessel('dish', 1).plate();
     }
     this.kitchen.resetCamera();
     this.kitchen.stationTitles[0].setText(title);
@@ -334,6 +336,12 @@ export class Animator {
       case 'serves': {
         const dish = station.vessel('dish', 1);
         this.result.position.copy(inWorld(dish, new THREE.Vector3(0.6, 3, 0.4)));
+        const food = createDish(event.recipe);
+        // 縁の内側に、少し余白を残して盛る
+        const size = fitScale(food, DISH.width - 0.3, DISH.depth - 0.3);
+        food.scale.setScalar(0.01);
+        tl.call(() => dish.plate(food));
+        tl.to(food.scale, { x: size, y: size, z: size, duration: 0.6, ease: 'back.out' });
         tl.call(() => {
           this.counter.setText('');
           this.result.setText(`できあがり: ${event.output || '(なし)'}`);

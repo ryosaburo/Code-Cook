@@ -23,6 +23,7 @@ type Options = {
   partnerStep: (index: number) => void;
   begin: (match: Match) => boolean;
   snapshot: () => Snapshot;
+  picture: () => Node;
   /** 対戦を抜けてメニューへ戻る */
   exit: () => void;
 };
@@ -245,6 +246,7 @@ export class Versus {
     const title = outcome ? { win: 'あなたの勝ち!', lose: `${this.rival.name} の勝ち`, draw: '引き分け' }[outcome] : 'できあがり!';
     showModal(
       el('h2', '', title),
+      this.options.picture(),
       row('あなた', mine),
       row(this.rival.name, theirs),
       ...(!theirs ? [el('p', 'note', '相手の完成を待っています')] : []),
@@ -257,6 +259,7 @@ export class Versus {
   private showTeamResult(mine: Result) {
     showModal(
       el('h2', '', '2人でできあがり!'),
+      this.options.picture(),
       el('div', 'versus-row', el('b', '', 'タイム'), el('span'), el('strong', '', clock(mine.time))),
       el('div', 'versus-row', el('b', '', '2人のミス'), el('span'), el('strong', '', String(mine.mistakes + this.partnerMistakes))),
       ...(this.theirs && this.hosting

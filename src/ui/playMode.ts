@@ -7,6 +7,7 @@ import type { ChefEvent, Kind } from '../chef/types';
 import type { Animator } from '../scene/animator';
 import { FRIDGE } from '../scene/fridge';
 import type { Kitchen } from '../scene/kitchen';
+import { dishImage } from '../scene/dishes';
 import { colorOf } from '../scene/foods';
 import { describe } from './caption';
 import { actionBar, clock, el, hideModal, hudButton, modalOpen, showModal, stat } from './hud';
@@ -326,6 +327,11 @@ export class PlayMode {
     status.hidden = false;
   }
 
+  /** 完成品の絵 */
+  get picture() {
+    return dishImage(this.recipe!.title);
+  }
+
   /** 対戦相手に送る、今の様子 */
   get snapshot() {
     const { x, z } = this.options.walker.cook.position;
@@ -349,6 +355,7 @@ export class PlayMode {
     for (let i = 0; i < 3; i++) stars.append(el('span', i < rank ? 'on' : '', icon('star')));
     showModal(
       el('h2', '', 'できあがり!'),
+      this.picture,
       stars,
       el('div', 'output', el('small', '', '盛り付けた出力'), el('b', '', this.output || '(なし)')),
       el('div', 'results', stat('miss', 'ミス', String(this.mistakes)).element, stat('clock', 'タイム', clock(this.elapsed)).element),

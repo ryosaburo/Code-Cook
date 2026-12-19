@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 
 const cache = new Map<string, THREE.MeshStandardMaterial>();
-function paint(color: number, roughness = 0.6, extra: THREE.MeshStandardMaterialParameters = {}) {
+export function paint(color: number, roughness = 0.6, extra: THREE.MeshStandardMaterialParameters = {}) {
   const key = `${color}-${roughness}-${JSON.stringify(extra)}`;
   let material = cache.get(key);
   if (!material) cache.set(key, (material = new THREE.MeshStandardMaterial({ color, roughness, ...extra })));
@@ -13,7 +13,7 @@ const metal = (color: number) => paint(color, 0.3, { metalness: 0.8 });
 const glass = () => paint(0xe4f6ff, 0.05, { transparent: true, opacity: 0.3, side: THREE.DoubleSide, depthWrite: false });
 const hex = (color: number) => `#${color.toString(16).padStart(6, '0')}`;
 
-function add(
+export function add(
   parent: THREE.Object3D, geometry: THREE.BufferGeometry, material: THREE.Material, x = 0, y = 0, z = 0,
 ) {
   const mesh = new THREE.Mesh(geometry, material);
@@ -22,11 +22,11 @@ function add(
   parent.add(mesh);
   return mesh;
 }
-const lathe = (points: [number, number][], segments = 32) =>
+export const lathe = (points: [number, number][], segments = 32) =>
   new THREE.LatheGeometry(points.map(([x, y]) => new THREE.Vector2(x, y)), segments);
-const cylinder = (top: number, bottom: number, height: number, segments = 28) =>
+export const cylinder = (top: number, bottom: number, height: number, segments = 28) =>
   new THREE.CylinderGeometry(top, bottom, height, segments);
-const ball = (radius: number) => new THREE.SphereGeometry(radius, 24, 18);
+export const ball = (radius: number) => new THREE.SphereGeometry(radius, 24, 18);
 
 function canvasMaterial(draw: (ctx: CanvasRenderingContext2D) => void, width = 256, height = 256) {
   const canvas = document.createElement('canvas');

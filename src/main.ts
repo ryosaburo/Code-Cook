@@ -190,6 +190,7 @@ const versus: Versus = new Versus({
     return startCooking(match);
   },
   snapshot: () => playMode.snapshot,
+  picture: () => playMode.picture,
   place: (x) => void (figure.position.x = x),
   partnerStep: (index) => playMode.partnerStep(index),
   exit: () => {
