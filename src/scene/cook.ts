@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { IngredientView } from './ingredient';
 import { createLabel } from './label';
 import { FRIDGE } from './fridge';
+import { STATION_X } from './kitchen';
 
 const FLOOR = -3;
 const SPEED = 7; // ふだんは駆け足
@@ -9,12 +10,12 @@ const DASH = 11; // Shift を押している間
 const STRIDE = 1.35; // 位相が1ラジアン進むのに必要な距離
 const WORK_SECONDS = 0.55;
 /** 歩ける床の範囲 */
-const AREA = { minX: -9, maxX: 9, minZ: -7, maxZ: 5 };
+const AREA = { minX: -15, maxX: 31, minZ: -7.8, maxZ: 13 }; // 部屋の壁ぎわまで
 /** 調理台(体の太さの分を足した大きさ)。中には入れない */
 const COUNTER = { x: 5.8, z: 2.65 };
 /** 調理台と冷蔵庫の中には入れない */
 const blocked = (x: number, z: number) =>
-  (Math.abs(x) < COUNTER.x && Math.abs(z) < COUNTER.z) ||
+  STATION_X.some((center) => Math.abs(x - center) < COUNTER.x && Math.abs(z) < COUNTER.z) ||
   (Math.abs(x - FRIDGE.x) < FRIDGE.width / 2 + 0.5 && z < FRIDGE.z + FRIDGE.depth / 2 + 1.9); // 手前で止まって、庫内が見えるようにする
 
 const EDGE = new THREE.MeshBasicMaterial({ color: 0xffffff, side: THREE.BackSide, toneMapped: false });

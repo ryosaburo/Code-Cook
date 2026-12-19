@@ -9,6 +9,8 @@ export const nextView = (mode: ViewMode): ViewMode => (mode === 'back' ? 'eye' :
 const EYE = 2.75; // 目の高さ
 const PITCH_LIMIT = [-1.45, 1.2]; // ほぼ真下から天井近くまで
 const TILT_LIMIT = 1.5;
+/** 全体の視点で、カメラを動かさずに見える範囲 */
+const OVERVIEW = { minX: -7, maxX: 8, minZ: -6, maxZ: 5 };
 
 export type LookSettings = { vertical: number; horizontal: number; invert: boolean };
 export const DEFAULT_LOOK: LookSettings = { vertical: 1, horizontal: 1, invert: false };
@@ -23,6 +25,7 @@ export class FollowCamera {
   private readonly position = new THREE.Vector3();
   private readonly target = new THREE.Vector3();
   private snap = true;
+  private readonly pan = new THREE.Vector3();
 
   constructor(private readonly cook: CookFigure, private readonly wall: number) {}
 
@@ -46,6 +49,7 @@ export class FollowCamera {
   update(camera: THREE.PerspectiveCamera, delta: number) {
     this.cook.setFirstPerson(this.active && this.mode === 'eye');
     if (!this.active) {
+      this.followOverview(camera, delta);
       this.snap = true;
       return;
     }
@@ -73,5 +77,18 @@ export class FollowCamera {
     camera.lookAt(this.target);
     camera.updateProjectionMatrix();
     this.snap = false;
+  }
+
+  /** 全体の視点では、料理人が端へ行った分だけカメラを平行にずらす */
+  private followOverview(camera: THREE.PerspectiveCamera, delta: number) {
+    if (!this.cook.group.visible) return void this.pan.set(0, 0, 0);
+    const { x, z } = this.cook.position;
+    const wanted = new THREE.Vector3(
+      x - THREE.MathUtils.clamp(x, OVERVIEW.minX, OVERVIEW.maxX),
+      0,
+      z - THREE.MathUtils.clamp(z, OVERVIEW.minZ, OVERVIEW.maxZ),
+    );
+    this.pan.lerp(wanted, this.snap ? 1 : 1 - Math.exp(-delta * 8));
+    camera.position.add(this.pan);
   }
 }
