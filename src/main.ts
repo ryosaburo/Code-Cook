@@ -50,6 +50,8 @@ const panel = new RecipePanel($('panel'), $('lines'), (width) => {
   document.body.classList.toggle('with-panel', width > 0);
 });
 let showRecipe = false; // 料理中にレシピを開いておくか
+let random = false; // メニューで「ランダム」を選んでいる
+const randomIndex = () => Math.floor(Math.random() * RECIPES.length);
 let worker: Worker | undefined;
 let source = '';
 let mine = ''; // 料理人が作ったレシピ
@@ -147,6 +149,7 @@ function load(next: string) {
 
 select.append(...RECIPES.map(({ label }, i) => new Option(label, String(i))));
 select.onchange = () => {
+  random = false;
   const recipe: { source: string; inputs?: string } =
     select.value === 'mine' ? { source: mine } : RECIPES[Number(select.value)];
   inputs.value = recipe.inputs ?? '';
@@ -184,7 +187,13 @@ const versus: Versus = new Versus({
   kitchen,
   panel: $('rival'),
   profile: () => ({ name: field('cook-name').trim() || 'ななし', color: choice('color') }),
-  recipe: () => ({ source, inputs: readInputs(), easy: choice('level') === 'easy' }),
+  recipe: () => {
+    const easy = choice('level') === 'easy';
+    if (!random) return { source, inputs: readInputs(), easy };
+    // 対戦・協力は、始めるたびに引き直して相手にも配る
+    const picked = RECIPES[randomIndex()];
+    return { source: picked.source, inputs: (picked.inputs ?? '').split(' ').filter(Boolean).map(Number), easy };
+  },
   begin: (match) => {
     if (cookMode.active || playMode.active) leaveKitchen();
     return startCooking(match);
@@ -234,7 +243,7 @@ function syncMenu() {
     const radio = el('input');
     radio.type = 'radio';
     radio.name = 'recipe';
-    radio.checked = option.value === select.value;
+    radio.checked = !random && option.value === select.value;
     radio.onchange = () => {
       select.value = option.value;
       select.dispatchEvent(new Event('change'));
@@ -246,9 +255,33 @@ function syncMenu() {
     for (let i = 0; i < 3; i++) level.append(el('i', i < (recipe?.level ?? 0) ? 'on' : ''));
     return el('label', 'recipe-card', radio,
       el('span', '', el('b', '', option.text), el('small', '', recipe?.about ?? '自分で作ったレシピ'), level));
-  }));
+  }), randomCard());
   playInputs.value = inputs.value;
-  $('play-inputs-row').hidden = !takesInput(source);
+  $('play-inputs-row').hidden = random || !takesInput(source);
+}
+
+/** 8つのレシピのどれかを、始めるときに引く */
+function randomCard() {
+  const radio = el('input');
+  radio.type = 'radio';
+  radio.name = 'recipe';
+  radio.checked = random;
+  radio.onchange = () => {
+    random = true;
+    syncMenu();
+    setup.querySelector<HTMLInputElement>('input[name="recipe"]:checked')?.focus();
+  };
+  return el('label', 'recipe-card wide', radio,
+    el('span', '', el('b', '', 'ランダム'), el('small', '', `${RECIPES.length}つのレシピのどれかに挑戦`)));
+}
+
+/** ランダムを選んでいたら、ここで1つに決めて読み込む(やり直しは同じレシピ) */
+function drawRecipe() {
+  if (!random) return;
+  const index = randomIndex();
+  select.value = String(index);
+  inputs.value = RECIPES[index].inputs ?? '';
+  load(RECIPES[index].source);
 }
 
 function openMenu() {
@@ -314,7 +347,10 @@ playInputs.oninput = () => {
   inputs.value = playInputs.value;
   load(source);
 };
-$('watch').onclick = closeMenu;
+$('watch').onclick = () => {
+  drawRecipe();
+  closeMenu();
+};
 $('free').onclick = () => {
   enterKitchen();
   cookMode.start(field('cook-name'), choice('color'));
@@ -344,6 +380,7 @@ function startCooking(match?: Match): boolean {
 
 setup.onsubmit = (event) => {
   event.preventDefault();
+  drawRecipe();
   startCooking();
 };
 $('versus').onclick = () => versus.lobby();
