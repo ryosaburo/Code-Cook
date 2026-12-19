@@ -5,17 +5,27 @@ import { COUNTER_TOP, Vessel } from './bowl';
 import { IngredientView } from './ingredient';
 import { Kitchen, SHELF, STATION_X } from './kitchen';
 import { createLabel } from './label';
-import { createWhisk } from './tools';
+import { Toolset, type ToolName } from './tools';
 
 const TAU = Math.PI * 2;
+
+/** 命令ごとに使う道具。材料が飛んでくる命令は、着いてから使う */
+const TOOL_FOR: Partial<Record<ChefEvent['op'], { tool: ToolName; at: number }>> = {
+  loopStart: { tool: 'whisk', at: 0 }, loopEnd: { tool: 'whisk', at: 0 }, mix: { tool: 'whisk', at: 0 },
+  stir: { tool: 'spoon', at: 0 }, pour: { tool: 'spatula', at: 0.3 }, liquefy: { tool: 'pan', at: 0 },
+  add: { tool: 'ladle', at: 0.4 }, addDry: { tool: 'ladle', at: 0.2 },
+  remove: { tool: 'knife', at: 0.4 }, divide: { tool: 'knife', at: 0.4 }, combine: { tool: 'pin', at: 0.4 },
+};
 
 /** 1つの調理台の上にある器をまとめて管理する */
 class Station {
   readonly group = new THREE.Group();
+  readonly tools = new Toolset();
   private readonly vessels = new Map<string, Vessel>();
 
   constructor(x: number) {
     this.group.position.set(x, COUNTER_TOP, 0);
+    this.group.add(this.tools.group);
   }
 
   vessel(type: 'bowl' | 'dish', number: number): Vessel {
@@ -47,40 +57,34 @@ class Station {
 export class Animator {
   private readonly stations: Station[];
   private readonly props = new Set<THREE.Object3D>(); // 演出中だけ出す物
-  private readonly whisk = createWhisk();
   private readonly counter = createLabel('', { height: 0.36, bg: 'rgba(201,69,47,0.96)' });
   private readonly result = createLabel('', { height: 0.8, bg: 'rgba(255,214,102,0.98)', color: '#2a1c10' });
-  private whisking = false;
   /** 材料が出てくる位置。指定がなければ棚 */
   origin?: THREE.Vector3;
 
   constructor(private readonly kitchen: Kitchen) {
     this.stations = STATION_X.map((x) => new Station(x));
-    kitchen.scene.add(...this.stations.map((s) => s.group), this.whisk, this.counter, this.result);
+    kitchen.scene.add(...this.stations.map((s) => s.group), this.counter, this.result);
     this.reset('');
   }
 
   reset(title: string) {
     this.clearProps();
-    for (const station of this.stations) station.sync({ bowls: {}, dishes: {} });
+    for (const station of this.stations) {
+      station.sync({ bowls: {}, dishes: {} });
+      station.tools.reset();
+    }
     this.kitchen.resetCamera();
     this.kitchen.stationTitles[0].setText(title);
     this.kitchen.stationTitles[1].setText('');
-    this.whisking = false;
-    this.placeWhisk(0);
+    this.placeCounter(0);
     this.counter.setText('');
     this.result.setText('');
   }
 
-  tick(delta: number) {
-    if (this.whisking) this.whisk.rotation.y += delta * 12;
-  }
-
-  private placeWhisk(station: number) {
-    const x = STATION_X[station];
-    this.whisk.position.set(x + 0.4, COUNTER_TOP + 0.05, -1.2);
-    this.whisk.rotation.set(0, 0, -0.25);
-    this.counter.position.set(x + 0.4, COUNTER_TOP + 1.95, -1.2);
+  /** ループの回数の札は、道具立ての上に出す */
+  private placeCounter(station: number) {
+    this.counter.position.set(STATION_X[station], COUNTER_TOP + 2.05, -1.47);
   }
 
   private prop<T extends THREE.Object3D>(object: T): T {
@@ -108,7 +112,7 @@ export class Animator {
     };
 
     tl.call(() => {
-      this.placeWhisk(index);
+      this.placeCounter(index);
       this.kitchen.stationTitles[index].setText(event.recipe);
     });
 
@@ -273,7 +277,6 @@ export class Animator {
       }
       case 'refrigerate': {
         tl.call(() => {
-          this.whisking = false;
           this.counter.setText('冷蔵庫へ: 調理終了');
         });
         tl.to({}, { duration: 0.6 });
@@ -283,10 +286,8 @@ export class Animator {
       case 'loopEnd': {
         const leaving = event.op === 'loopStart' && event.iteration === 0;
         tl.call(() => {
-          this.whisking = !leaving;
           this.counter.setText(leaving ? 'ループ終了' : `ループ ${event.iteration}回目`);
         });
-        tl.to(this.whisk.position, { y: COUNTER_TOP + 0.45, duration: 0.2, yoyo: true, repeat: 1 }, '>');
         // ループで材料の値が減ったことを見せる
         if (event.op === 'loopEnd' && event.ingredient) {
           const ghost = fromShelf();
@@ -295,11 +296,8 @@ export class Animator {
         break;
       }
       case 'setAside': {
-        tl.call(() => {
-          this.whisking = false;
-          this.counter.setText('Set aside: ループを抜ける');
-        });
-        tl.to(this.whisk.rotation, { z: -1.3, duration: 0.3, yoyo: true, repeat: 1 });
+        tl.call(() => this.counter.setText('Set aside: ループを抜ける'));
+        tl.to({}, { duration: 0.6 });
         break;
       }
       case 'serveWith': {
@@ -326,7 +324,6 @@ export class Animator {
         const dish = station.vessel('dish', 1);
         this.result.position.copy(inWorld(dish, new THREE.Vector3(0.6, 3, 0.4)));
         tl.call(() => {
-          this.whisking = false;
           this.counter.setText('');
           this.result.setText(`できあがり: ${event.output || '(なし)'}`);
         });
@@ -338,6 +335,10 @@ export class Animator {
         break;
       }
     }
+
+    const use = TOOL_FOR[event.op];
+    const leavingLoop = event.op === 'loopStart' && event.iteration === 0;
+    if (use && !leavingLoop) station.tools.use(use.tool, tl, bowl.group.position, use.at);
 
     // 何も動かない命令でも字幕が読める長さは確保する
     tl.to({}, { duration: 0.15 });

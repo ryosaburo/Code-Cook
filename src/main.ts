@@ -50,7 +50,6 @@ let mine = ''; // 料理人が作ったレシピ
 let error: { message: string; line: number } | undefined;
 
 const kitchen: Kitchen = new Kitchen($('stage'), (delta) => {
-  animator.tick(delta);
   cookMode.tick(delta);
   playMode.tick(delta);
 });
