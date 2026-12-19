@@ -13,6 +13,8 @@ Combine eggs into mixing bowl.   ← 一番上に卵の値を掛ける
 Beat the eggs until whisked.     ← 卵を 1 減らして先頭へ
 ```
 
+**遊ぶ:** https://code-cook.ryosaburo.workers.dev (PC のキーボードで操作します)
+
 ## 遊び方
 
 起動するとメニューが出ます。レシピ、難易度、料理人の名前と服の色を選んで始めます。
@@ -218,3 +220,12 @@ npm run preview  # ビルド結果の確認
 | 向きを変える速さ | 3.2 ラジアン/秒 | `src/ui/walker.ts` の `TURN` |
 
 開発の経緯と当初の要件は [`requirements.md`](requirements.md) にあります。
+
+## 公開
+
+Cloudflare Workers の静的アセット配信で公開しています(設定は `wrangler.jsonc`)。GitHub に push しても反映されないので、次のコマンドで公開し直します。
+
+```sh
+npx wrangler login   # 初回のみ
+npm run deploy
+```
