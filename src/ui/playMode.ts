@@ -5,16 +5,17 @@ import { parse, type Recipe } from '../chef/parser';
 import { matches, needsItem, taskOf, type Choice, type Station, type Task } from '../chef/tasks';
 import type { ChefEvent, Kind } from '../chef/types';
 import type { Animator } from '../scene/animator';
-import { SHELF, type Kitchen } from '../scene/kitchen';
-import { colorOf } from '../scene/ingredient';
+import { FRIDGE } from '../scene/fridge';
+import type { Kitchen } from '../scene/kitchen';
+import { colorOf } from '../scene/foods';
 import { describe } from './caption';
 import { actionBar, clock, el, hideModal, hudButton, showModal, stat } from './hud';
 import { icon } from './icons';
 import { TARGETS, type Spot, type Walker } from './walker';
 
-const PLACE: Record<Station, string> = { shelf: '奥の棚', bowl: 'ボウル(台の左側)', dish: '焼き皿(台の右側)' };
+const PLACE: Record<Station, string> = { fridge: '冷蔵庫', bowl: 'ボウル(台の左側)', dish: '焼き皿(台の右側)' };
 const MARK: Record<Station, [number, number, number]> = {
-  shelf: [SHELF.x, 5.2, SHELF.z + 0.8],
+  fridge: [FRIDGE.x, 5.2, FRIDGE.z + 1.2],
   bowl: [TARGETS.bowl[0], 3.4, TARGETS.bowl[1]],
   dish: [TARGETS.dish[0], 3, TARGETS.dish[1]],
 };
@@ -62,6 +63,7 @@ export class PlayMode {
   constructor(private readonly options: Options) {
     this.marker.rotation.x = Math.PI;
     this.marker.visible = false;
+    this.marker.userData.hideWhileReading = true;
     options.kitchen.scene.add(this.marker);
   }
 
@@ -81,6 +83,9 @@ export class PlayMode {
     hideModal();
     this.done.clear();
     this.values.clear();
+    this.options.kitchen.fridge.stock(
+      [...recipe.ingredients.values()].map(({ name, kind }) => ({ name, liquid: kind === 'liquid' })),
+    );
     for (const { name, value, kind } of recipe.ingredients.values()) this.values.set(name, { value, kind });
     this.options.hud.hidden = false;
     this.options.caption.textContent = 'WASD か矢印キーで歩きます。光っている行の命令をこなそう';
@@ -202,10 +207,22 @@ export class PlayMode {
 
   private hold(name: string) {
     const { value, kind } = this.values.get(name)!;
-    this.held = name;
-    this.options.walker.cook.hold({ name, value: value ?? 0, liquid: kind === 'liquid' });
-    this.options.caption.textContent = `${name} を持ちました`;
+    const { walker: { cook }, kitchen, caption } = this.options;
+    const session = this.session;
+    this.busy = true;
+    this.held = undefined;
+    cook.hold();
+    cook.face(...TARGETS.fridge);
+    caption.textContent = `冷蔵庫から ${name} を取り出しています…`;
     this.render();
+    kitchen.fridge.take(name, cook.hands, () => {
+      if (session !== this.session) return;
+      this.busy = false;
+      this.held = name;
+      cook.hold({ name, value: value ?? 0, liquid: kind === 'liquid' });
+      caption.textContent = `${name} を持ちました`;
+      this.render();
+    });
   }
 
   private menu(): HTMLButtonElement[] {
@@ -215,7 +232,7 @@ export class PlayMode {
     const disabled = this.busy;
     const act = (label: string, choice: Choice) => hudButton(label, () => this.choose(choice), { disabled });
 
-    if (this.spot === 'shelf') {
+    if (this.spot === 'fridge') {
       return [
         ...names.map((name) => {
           const value = this.values.get(name)?.value;
@@ -287,7 +304,7 @@ export class PlayMode {
   private render() {
     const task = this.busy ? null : this.task;
     // 矢印は、次に行く場所を指す
-    const station = task && (needsItem(task) && this.held !== task.ingredient ? 'shelf' : task.station);
+    const station = task && (needsItem(task) && this.held !== task.ingredient ? 'fridge' : task.station);
     this.marker.visible = this.easy && !!station;
     if (station) this.marker.position.set(...MARK[station]);
 

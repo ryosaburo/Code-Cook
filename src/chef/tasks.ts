@@ -1,7 +1,7 @@
 // レシピの実行結果(イベント)を、料理人がこなすお題にする
 import type { ChefEvent, ChefOp } from './types';
 
-export type Station = 'shelf' | 'bowl' | 'dish';
+export type Station = 'fridge' | 'bowl' | 'dish';
 
 /** 料理人が選んだ操作 */
 export type Choice = { op: ChefOp; ingredient?: string; count?: number };
@@ -13,7 +13,7 @@ export function taskOf(event: ChefEvent): Task | null {
   if (event.depth > 0 && !(event.op === 'serveWith' && event.phase === 'call' && event.depth === 1)) return null;
   if (event.op === 'loopStart' || (event.op === 'serveWith' && event.phase === 'return')) return null;
   const { op } = event;
-  const station = op === 'take' || op === 'refrigerate' ? 'shelf' : op === 'serves' ? 'dish' : 'bowl';
+  const station = op === 'take' || op === 'refrigerate' ? 'fridge' : op === 'serves' ? 'dish' : 'bowl';
   if (op === 'stir') return { op, station, count: event.count };
   const named = !['addDry', 'mix', 'clean', 'pour', 'serveWith', 'serves', 'refrigerate', 'setAside'].includes(op);
   return { op, station, ingredient: named ? event.ingredient : undefined };

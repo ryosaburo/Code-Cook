@@ -6,6 +6,7 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { COUNTER_TOP } from './bowl';
 import type { CookFigure } from './cook';
 import { FollowCamera } from './follow';
+import { Fridge } from './fridge';
 import { createLabel, type Label } from './label';
 import { RecipeBook } from './recipeBook';
 import { tiles, wood } from './textures';
@@ -28,6 +29,7 @@ export class Kitchen {
   readonly scene = new THREE.Scene();
   readonly stationTitles: Label[] = [];
   readonly book = new RecipeBook();
+  readonly fridge = new Fridge();
   private readonly camera = new THREE.PerspectiveCamera(46, 1, 0.1, 100);
   /** 実際に描画するカメラ。本を開くと this.camera から本の真上へ寄る */
   private readonly view = new THREE.PerspectiveCamera();
@@ -36,6 +38,7 @@ export class Kitchen {
   private station = 0;
   follow?: FollowCamera;
   private delta = 0;
+  private reading = false; // レシピ本を開いている
   private inset = 0; // 左側がパネルで隠れている幅(px)
   private readonly resize: () => void;
 
@@ -66,6 +69,7 @@ export class Kitchen {
     }
 
     this.buildRoom();
+    this.scene.add(this.fridge.group);
     this.book.group.position.copy(BOOK);
     this.scene.add(this.book.group);
     this.camera.position.copy(CAMERA);
@@ -79,11 +83,12 @@ export class Kitchen {
       const { clientWidth: width, clientHeight: height } = container;
       this.renderer.setSize(width, height);
       this.camera.aspect = width / height;
+      const inset = this.reading ? 0 : this.inset; // 本を読むときは画面全体を使う
       // 縦長の画面でも調理台が切れないようにする
-      const aspect = (width - this.inset) / height;
+      const aspect = (width - inset) / height;
       this.camera.fov = aspect < 1.4 ? Math.min(46 * (1.4 / aspect), 85) : 46;
       // パネルの分だけ、見える範囲の中心を右へずらす
-      this.camera.setViewOffset(width, height, -this.inset / 2, 0, width, height);
+      this.camera.setViewOffset(width, height, -inset / 2, 0, width, height);
     };
     addEventListener('resize', this.resize);
     this.resize();
@@ -95,10 +100,28 @@ export class Kitchen {
       onFrame(this.delta);
       this.controls.enabled = !this.book.isOpen && !this.follow?.active;
       this.controls.update();
+      if (this.reading !== this.book.isOpen) {
+        this.reading = this.book.isOpen;
+        document.body.classList.toggle('reading', this.reading); // 画面の表示を消す
+        this.resize();
+      }
       this.updateView();
-      this.renderer.render(this.scene, this.view);
+      this.render();
     });
     this.listenPointer();
+  }
+
+  /** 本を読んでいる間は、名札・料理人・目印を消して描く */
+  private render() {
+    const hidden: THREE.Object3D[] = [];
+    if (this.book.progress > 0.2) {
+      this.scene.traverseVisible((object) => {
+        if (object instanceof THREE.Sprite || object.userData.hideWhileReading) hidden.push(object);
+      });
+    }
+    for (const object of hidden) object.visible = false;
+    this.renderer.render(this.scene, this.view);
+    for (const object of hidden) object.visible = true;
   }
 
   private updateView() {
@@ -108,10 +131,13 @@ export class Kitchen {
     if (this.station === 0) this.follow?.update(this.view, this.delta);
     const t = this.book.progress;
     if (t === 0) return;
+    // 目線などの広い画角で開いても、本は同じ見え方にする
+    this.view.fov = THREE.MathUtils.lerp(this.view.fov, this.camera.fov, t);
+    this.view.updateProjectionMatrix();
     // 見開きが画面に収まる距離(上下の操作パネルと字幕の分を空ける)
     const tan = Math.tan(THREE.MathUtils.degToRad(this.view.fov / 2));
     const { clientWidth, clientHeight } = this.renderer.domElement;
-    const distance = Math.max(1.5 / 0.74, 2.3 / 0.94 / ((clientWidth - this.inset) / clientHeight)) / (2 * tan);
+    const distance = Math.max(1.5 / 0.74, 2.3 / 0.94 / (clientWidth / clientHeight)) / (2 * tan);
     const focus = this.book.group.position.clone().add(new THREE.Vector3(0, 0.95, 0));
     const position = focus.clone().add(new THREE.Vector3(0, 0.95, 0.31).normalize().multiplyScalar(distance));
     const rotation = new THREE.Quaternion().setFromRotationMatrix(

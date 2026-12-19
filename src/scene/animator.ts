@@ -119,8 +119,11 @@ export class Animator {
     const bowl = station.vessel('bowl', event.bowl ?? 1);
     const before = event.before.bowls[bowl.number] ?? [];
     const after = event.after.bowls[bowl.number] ?? [];
+    // 材料は冷蔵庫から出てくる。離れた補助レシピの台だけは、そばの棚から
+    const { fridge } = this.kitchen;
     const shelf = () =>
-      this.origin?.clone() ?? SHELF.clone().add(station.group.position).sub(new THREE.Vector3(0, COUNTER_TOP, 0));
+      this.origin?.clone() ??
+      (index === 0 ? fridge.inside.clone() : SHELF.clone().add(station.group.position).sub(new THREE.Vector3(0, COUNTER_TOP, 0)));
     const inWorld = (vessel: Vessel, local: THREE.Vector3) =>
       local.add(vessel.group.position).add(station.group.position);
 
@@ -141,6 +144,12 @@ export class Animator {
       const view = this.prop(new IngredientView({ name: event.ingredient!, value: event.value!, kind: event.kind! }));
       view.position.copy(shelf());
       view.visible = false;
+      if (!this.origin && index === 0 && event.op !== 'take') {
+        tl.call(() => {
+          fridge.ensure(event.ingredient!, event.kind === 'liquid');
+          fridge.open();
+        });
+      }
       tl.call(() => void (view.visible = true));
       return view;
     };
@@ -270,7 +279,9 @@ export class Animator {
       }
       case 'take': {
         const ghost = fromShelf();
-        fly(ghost, station.group.position.clone().add(new THREE.Vector3(0, 2.6, 0.8)), 0);
+        ghost.position.copy(this.kitchen.fridge.inside); // 冷蔵庫から出てくる
+        tl.add(this.kitchen.fridge.open(), 0);
+        fly(ghost, station.group.position.clone().add(new THREE.Vector3(0, 2.6, 0.8)), 0.35);
         pop(ghost, 1.6, '>');
         tl.to({}, { duration: 0.4 });
         break;
@@ -279,7 +290,7 @@ export class Animator {
         tl.call(() => {
           this.counter.setText('冷蔵庫へ: 調理終了');
         });
-        tl.to({}, { duration: 0.6 });
+        tl.add(this.kitchen.fridge.open());
         break;
       }
       case 'loopStart':

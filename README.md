@@ -20,7 +20,7 @@ Beat the eggs until whisked.     ← 卵を 1 減らして先頭へ
 ### 料理を始める(基本の遊び方)
 
 1. 操作バーに出ている行が、次にこなす命令です(Q で全体のレシピを開けます)。
-2. **奥の棚**で材料を手に持ちます。
+2. 左奥の**冷蔵庫**の前で材料を選ぶと、扉が開いて手に持ちます。`Take … from refrigerator` と `Refrigerate` も冷蔵庫の前でこなします。
 3. 調理台の**左側(ボウル)**か**右側(焼き皿)**へ行き、下の操作バーから操作を選びます。
 4. 最後に焼き皿の前で「盛り付ける」を選ぶと完成です。
 
@@ -40,7 +40,7 @@ Beat the eggs until whisked.     ← 卵を 1 減らして先頭へ
 
 ### 自由に作る
 
-お題なしで料理します。棚で材料と数(0〜999)を決め、ボウルや焼き皿の前で操作を選ぶと、Chef のレシピが1行ずつ書き足されます。完成したレシピは、お手本として再生できます。繰り返し(ループ)は作れません。
+お題なしで料理します。冷蔵庫で材料と数(0〜999)を決め、ボウルや焼き皿の前で操作を選ぶと、Chef のレシピが1行ずつ書き足されます。完成したレシピは、お手本として再生できます。繰り返し(ループ)は作れません。
 
 ## 調理道具
 
@@ -66,6 +66,7 @@ Beat the eggs until whisked.     ← 卵を 1 減らして先頭へ
 | --- | --- |
 | 移動(全体の視点) | WASD / 矢印キーで画面の上下左右へ |
 | 移動(後ろから・目線の視点) | W S / ↑↓ で前後、A D / ←→ で向きを変える |
+| 全力で走る | 移動しながら Shift |
 | 見回す(後ろから・目線の視点) | ドラッグ |
 | 視点の切り替え(後ろから → コックの目線 → 全体) | V か「視点」ボタン |
 | 操作バーのボタンを押す | 1〜9 |
@@ -163,7 +164,8 @@ src/
     textures.ts     木目とタイルの質感
     animator.ts     イベントに応じた演出
     cook.ts         料理人
-    bowl.ts / ingredient.ts / tools.ts / label.ts
+    fridge.ts       冷蔵庫
+    bowl.ts / ingredient.ts / foods.ts / tools.ts / label.ts
     recipeBook.ts / pages.ts   3D のレシピ本
   ui/             画面の部品と各モード
     playMode.ts     料理を始める
@@ -194,7 +196,7 @@ npm run preview  # ビルド結果の確認
 | 最大ステップ数 | 10,000 | `src/chef/interpreter.ts` の `MAX_STEPS` |
 | お手本の早送り | 同じ行が5回を超えたら5倍速 | `src/ui/player.ts` の `FAST_AFTER` |
 | 「おまかせ」の速さ | 3倍速 | `src/ui/playMode.ts` の `AUTO_SPEED` |
-| 歩く速さ | 5 | `src/scene/cook.ts` の `SPEED` |
-| 向きを変える速さ | 2.6 ラジアン/秒 | `src/ui/walker.ts` の `TURN` |
+| 走る速さ(Shift で全力) | 7(11) | `src/scene/cook.ts` の `SPEED` / `DASH` |
+| 向きを変える速さ | 3.2 ラジアン/秒 | `src/ui/walker.ts` の `TURN` |
 
 開発の経緯と当初の要件は [`requirements.md`](requirements.md) にあります。

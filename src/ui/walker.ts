@@ -1,30 +1,32 @@
 import * as THREE from 'three';
 import type { Station } from '../chef/tasks';
 import type { CookFigure } from '../scene/cook';
-import { SHELF, type Kitchen } from '../scene/kitchen';
+import { FRIDGE } from '../scene/fridge';
+import type { Kitchen } from '../scene/kitchen';
 
 export type Spot = Station | 'none';
 
 /** 作業するときに向く先(床の上の x, z) */
 export const TARGETS: Record<Station, [number, number]> = {
-  shelf: [SHELF.x, SHELF.z],
+  fridge: [FRIDGE.x, FRIDGE.z],
   bowl: [-2.3, 0.2],
   dish: [2.7, 0.5],
 };
 
-/** 棚の前、または調理台のまわり(左側はボウル、右側は焼き皿) */
+/** 冷蔵庫の前、または調理台のまわり(左側はボウル、右側は焼き皿) */
 function spotAt({ x, z }: THREE.Vector3): Spot {
-  if (Math.hypot(x - SHELF.x, z - (SHELF.z + 0.8)) < 2.4) return 'shelf';
+  if (Math.hypot(x - FRIDGE.x, z - (FRIDGE.z + 2)) < 2.2) return 'fridge';
   if (Math.abs(x) > 7.6 || Math.abs(z) > 4.6) return 'none';
   return x < 0.3 ? 'bowl' : 'dish';
 }
 
-const KEYS: Record<string, 'left' | 'right' | 'up' | 'down'> = {
+const KEYS: Record<string, 'left' | 'right' | 'up' | 'down' | 'dash'> = {
+  ShiftLeft: 'dash', ShiftRight: 'dash', Shift: 'dash',
   ArrowLeft: 'left', KeyA: 'left', ArrowRight: 'right', KeyD: 'right',
   ArrowUp: 'up', KeyW: 'up', ArrowDown: 'down', KeyS: 'down',
 };
 
-const TURN = 2.6; // 向きを変える速さ(ラジアン/秒)
+const TURN = 3.2; // 向きを変える速さ(ラジアン/秒)
 
 /** キー入力で料理人を歩かせる */
 export class Walker {
@@ -50,6 +52,7 @@ export class Walker {
 
   tick(delta: number): Spot {
     const held = (key: string) => Number(this.keys.has(key));
+    this.cook.dashing = this.keys.has('dash');
     const follow = this.kitchen.follow!.active;
     if (follow) {
       const angle = (this.cook.group.rotation.y += (held('left') - held('right')) * TURN * delta);

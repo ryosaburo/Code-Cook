@@ -343,11 +343,19 @@ addEventListener('keydown', (event) => {
   if (cookMode.active || playMode.active) {
     if (playMode.active && event.code === 'Escape' && !kitchen.book.isOpen) playMode.togglePause();
     else if (modalOpen()) return;
+    else if (kitchen.book.isOpen) {
+      // 読んでいる間は、歩いたり操作したりしない
+      if (event.code === 'KeyR' || event.code === 'Escape') kitchen.book.close();
+      return;
+    }
     else if (event.code === 'KeyV') switchView();
     else if (event.code === 'KeyQ') toggleRecipe();
     else if (walker.key(event, true)) event.preventDefault();
     else if (pressAction($('hud'), event.key)) event.preventDefault();
-    else if (event.code === 'KeyR') kitchen.book.toggle();
+    else if (event.code === 'KeyR') {
+      walker.release(); // 押したままのキーで歩き続けない
+      kitchen.book.toggle();
+    }
     else if (event.code === 'Escape') kitchen.book.close();
     return;
   }

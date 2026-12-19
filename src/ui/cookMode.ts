@@ -5,11 +5,11 @@ import type { ChefEvent } from '../chef/types';
 import type { Animator } from '../scene/animator';
 import type { Kitchen } from '../scene/kitchen';
 import { describe } from './caption';
-import { colorOf } from '../scene/ingredient';
+import { colorOf } from '../scene/foods';
 import { actionBar, hudButton } from './hud';
 import { TARGETS, type Spot, type Walker } from './walker';
 
-const SHELF_ITEMS = [
+const FRIDGE_ITEMS = [
   { base: 'flour', label: '小麦粉', liquid: false },
   { base: 'sugar', label: '砂糖', liquid: false },
   { base: 'eggs', label: '卵', liquid: false },
@@ -60,7 +60,8 @@ export class CookMode {
     this.options.kitchen.overview();
     this.options.walker.cook.appear(this.name, color);
     this.options.onRecipe(compose(this.name, [], false), titleOf(this.name));
-    this.options.caption.textContent = 'WASD か矢印キーで歩きます。まずは奥の棚へ';
+    this.options.caption.textContent = 'WASD か矢印キーで歩きます。まずは左奥の冷蔵庫へ';
+    this.options.kitchen.fridge.stock(FRIDGE_ITEMS.map(({ base, liquid }) => ({ name: base, liquid })));
     this.options.hud.hidden = false;
   }
 
@@ -129,17 +130,17 @@ export class CookMode {
   private render() {
     const { hud, status, walker: { cook }, caption } = this.options;
     const disabled = this.busy;
-    let title = '奥の棚で材料を持ち、調理台で料理しよう';
+    let title = '冷蔵庫から材料を出して、調理台で料理しよう';
     let actions: HTMLButtonElement[] = [];
     let extra: HTMLElement | undefined;
 
     if (this.served) {
       title = 'できあがり!';
       actions = [hudButton('このレシピを再生する', () => this.options.onExit(this.source), { disabled, icon: 'play', className: 'primary' })];
-    } else if (this.spot === 'shelf') {
+    } else if (this.spot === 'fridge') {
       title = '数を決めて、材料を手に持つ';
       extra = this.value;
-      actions = SHELF_ITEMS.map(({ base, label, liquid }) =>
+      actions = FRIDGE_ITEMS.map(({ base, label, liquid }) =>
         hudButton(label, () => {
           const value = Number(this.value.value);
           if (!Number.isInteger(value) || value < 0 || value > 999) {
@@ -147,11 +148,22 @@ export class CookMode {
             return;
           }
           this.value.blur();
-          this.held = { base, value, liquid };
-          cook.hold({ name: base, value, liquid });
-          caption.textContent = `${label}(${value})を持ちました。ボウルの前へ`;
+          const session = this.session;
+          this.busy = true;
+          this.held = undefined;
+          cook.hold();
+          cook.face(...TARGETS.fridge);
+          caption.textContent = `冷蔵庫から${label}を取り出しています…`;
           this.render();
-        }, { swatch: colorOf(base) }),
+          this.options.kitchen.fridge.take(base, cook.hands, () => {
+            if (session !== this.session) return;
+            this.busy = false;
+            this.held = { base, value, liquid };
+            cook.hold({ name: base, value, liquid });
+            caption.textContent = `${label}(${value})を持ちました。ボウルの前へ`;
+            this.render();
+          });
+        }, { swatch: colorOf(base), disabled }),
       );
     } else if (this.spot === 'bowl') {
       const item = this.held;
