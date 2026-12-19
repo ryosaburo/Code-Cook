@@ -18,5 +18,7 @@ describe('対戦', () => {
     expect(parseMessage({ t: 'state', seed: 1, x: NaN, z: 0, turn: 0, progress: 0, mistakes: 0, held: null })).toBeNull();
     expect(parseMessage({ t: 'start', source: 'x', inputs: ['1'], easy: true, seed: 1 })).toBeNull();
     expect(parseMessage('bye')).toBeNull();
+    expect(parseMessage({ t: 'step', seed: 1, index: 3 })).not.toBeNull();
+    expect(parseMessage({ t: 'step', seed: 1, index: -1 })).toBeNull();
   });
 });
