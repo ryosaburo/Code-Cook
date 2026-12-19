@@ -9,9 +9,11 @@ import sauce from './recipes/sauce.chef?raw';
 import shuffle from './recipes/shuffle.chef?raw';
 import sum from './recipes/sum.chef?raw';
 import { Animator } from './scene/animator';
+import { CookFigure } from './scene/cook';
 import { Kitchen } from './scene/kitchen';
 import './style.css';
 import { describe } from './ui/caption';
+import { CookMode } from './ui/cookMode';
 import { Player } from './ui/player';
 import { RecipePanel } from './ui/recipePanel';
 
@@ -38,10 +40,34 @@ const inputs = $<HTMLInputElement>('inputs');
 const panel = new RecipePanel($('panel'), $('lines'), (width) => kitchen.setInset(width));
 let worker: Worker | undefined;
 let source = '';
+let mine = ''; // 料理人が作ったレシピ
 let error: { message: string; line: number } | undefined;
 
-const kitchen: Kitchen = new Kitchen($('stage'), (delta) => animator.tick(delta));
+const kitchen: Kitchen = new Kitchen($('stage'), (delta) => {
+  animator.tick(delta);
+  cookMode.tick(delta);
+});
 const animator = new Animator(kitchen);
+const figure = new CookFigure();
+kitchen.scene.add(figure.group);
+const cookMode: CookMode = new CookMode({
+  hud: $('hud'),
+  cook: figure,
+  animator,
+  kitchen,
+  caption,
+  onRecipe: (text, title) => {
+    panel.load(text);
+    kitchen.book.load(text, title);
+    // 最後の行が、今書き足した命令
+    const rows = text.trimEnd().split('\n');
+    if (rows.at(-1) !== 'Method.') {
+      panel.highlight(rows.length);
+      kitchen.book.highlight(rows.length);
+    }
+  },
+  onExit: (text) => stopCooking(text),
+});
 const player = new Player(
   (event) => animator.animate(event),
   (event, _index, fast) => {
@@ -101,7 +127,8 @@ function load(next: string) {
 
 select.append(...RECIPES.map(({ label }, i) => new Option(label, String(i))));
 select.onchange = () => {
-  const recipe = RECIPES[Number(select.value)];
+  const recipe: (typeof RECIPES)[number] =
+    select.value === 'mine' ? { label: '自分のレシピ', source: mine } : RECIPES[Number(select.value)];
   inputs.value = recipe.inputs ?? '';
   load(recipe.source);
 };
@@ -125,9 +152,55 @@ $('edit').onclick = () => {
   else load(editor.value);
 };
 
+const setup = $<HTMLFormElement>('setup');
+$('cooking').onclick = () => {
+  setup.hidden = false;
+  $<HTMLInputElement>('cook-name').select();
+};
+$('setup-cancel').onclick = () => (setup.hidden = true);
+setup.onsubmit = (event) => {
+  event.preventDefault();
+  setup.hidden = true;
+  (document.activeElement as HTMLElement | null)?.blur();
+  worker?.terminate();
+  player.reset();
+  error = undefined;
+  kitchen.book.close();
+  editor.hidden = true;
+  $('lines').hidden = false;
+  $('edit').textContent = '編集';
+  document.body.classList.add('cooking');
+  panel.show(true);
+  cookMode.start($<HTMLInputElement>('cook-name').value, $<HTMLInputElement>('cook-color').value);
+};
+
+/** text があれば、作ったレシピを最初から再生できる状態にする */
+function stopCooking(text?: string) {
+  cookMode.stop();
+  document.body.classList.remove('cooking');
+  panel.show(false);
+  if (text) {
+    let option = select.querySelector<HTMLOptionElement>('option[value="mine"]');
+    if (!option) select.append((option = new Option('自分のレシピ', 'mine')));
+    mine = text;
+    select.value = 'mine';
+    inputs.value = '';
+  }
+  load(text ?? source);
+}
+
+addEventListener('keyup', (event) => cookMode.key(event, false));
+addEventListener('blur', () => cookMode.release());
 addEventListener('keydown', (event) => {
   if (event.target instanceof HTMLTextAreaElement || event.target instanceof HTMLInputElement || event.target instanceof HTMLSelectElement) return;
   if (event.metaKey || event.ctrlKey || event.altKey) return;
+  if (!setup.hidden) return;
+  if (cookMode.active) {
+    if (cookMode.key(event, true)) event.preventDefault();
+    else if (event.code === 'KeyR') kitchen.book.toggle();
+    else if (event.code === 'Escape') kitchen.book.close();
+    return;
+  }
   if (event.code === 'KeyR') kitchen.book.toggle();
   else if (event.code === 'Escape') kitchen.book.close();
   else if (event.code === 'Space') {

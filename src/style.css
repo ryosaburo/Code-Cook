@@ -45,3 +45,18 @@ button:disabled { opacity: 0.45; cursor: default; }
   padding: 10px 22px; border-radius: 999px; background: rgba(30, 22, 17, 0.82); color: #fff; font-size: 18px;
   text-align: center;
 }
+
+/* 料理人モード */
+body.cooking #controls > :not(#book, #cooking), body.cooking #edit, body.cooking #cooking { display: none; }
+#setup, #hud {
+  position: fixed; padding: 14px 16px; border-radius: 14px;
+  background: rgba(30, 22, 17, 0.88); color: #fdf3e1;
+}
+#setup { top: 50%; left: 50%; transform: translate(-50%, -50%); display: flex; flex-direction: column; gap: 10px; }
+#setup input[type='color'] { padding: 2px; width: 64px; height: 36px; vertical-align: middle; }
+#hud {
+  left: 404px; right: 12px; bottom: 80px; display: flex; flex-wrap: wrap; gap: 8px;
+  align-items: center; justify-content: center;
+}
+#hud strong { flex-basis: 100%; text-align: center; }
+#hud input { width: 6em; }

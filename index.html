@@ -21,7 +21,16 @@
       </select>
       <button id="book">📖 レシピ本 (R)</button>
       <button id="toggle">✏️ 編集</button>
+      <button id="cooking">👨‍🍳 自分で作る</button>
     </div>
+    <form id="setup" hidden>
+      <strong>料理人を作る</strong>
+      <label>名前 <input id="cook-name" maxlength="12" value="Ryo" /></label>
+      <label>服の色 <input id="cook-color" type="color" value="#2f6f6a" /></label>
+      <button type="submit">キッチンに立つ</button>
+      <button type="button" id="setup-cancel">やめる</button>
+    </form>
+    <div id="hud" hidden></div>
     <aside id="panel" hidden>
       <ol id="lines"></ol>
       <textarea id="editor" spellcheck="false" hidden></textarea>

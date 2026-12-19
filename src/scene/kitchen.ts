@@ -8,10 +8,14 @@ import { RecipeBook } from './recipeBook';
 /** 調理台の中心X。0 = メイン、1 = 補助レシピ */
 export const STATION_X = [0, 16];
 /** 棚の位置(調理台の中心からの相対座標) */
-export const SHELF = new THREE.Vector3(-2.6, 3.6, -2.6);
+export const SHELF = new THREE.Vector3(-2.6, 3.6, -7.9);
+const WALL = -9;
 
 const CAMERA = new THREE.Vector3(0.6, 5.4, 9.4);
 const TARGET = new THREE.Vector3(0.4, 2, 0);
+// 料理人モードは、歩ける範囲が見渡せるように高い位置から見下ろす
+const COOK_CAMERA = new THREE.Vector3(0.4, 15.5, 16.5);
+const COOK_TARGET = new THREE.Vector3(0.4, -1, 0.9);
 /** レシピ本の置き場所(調理台の中心からの相対座標) */
 const BOOK = new THREE.Vector3(0.4, COUNTER_TOP, 1.15);
 
@@ -135,9 +139,9 @@ export class Kitchen {
       this.scene.add(mesh);
       return mesh;
     };
-    box(60, 0.2, 30, 0x7a5a40, 8, -3.1, 0); // 床
-    box(60, 16, 0.3, 0xe8d8bd, 8, 4.5, -4); // 壁
-    for (let x = -20; x <= 36; x += 1.6) box(0.04, 6, 0.02, 0xd3bf9e, x, 2.6, -3.83); // タイルの目地
+    box(90, 0.2, 40, 0x7a5a40, 8, -3.1, 0); // 床
+    box(90, 16, 0.3, 0xe8d8bd, 8, 4.5, WALL); // 壁
+    for (let x = -36; x <= 52; x += 1.6) box(0.04, 6, 0.02, 0xd3bf9e, x, 2.6, WALL + 0.17); // タイルの目地
 
     STATION_X.forEach((x, index) => {
       box(10.5, 0.3, 4.2, index ? 0xb9c9b0 : 0xd9b38c, x, COUNTER_TOP - 0.15, 0);
@@ -148,6 +152,7 @@ export class Kitchen {
         jar.position.set(x + SHELF.x - 1.4 + i * 0.56, SHELF.y - 0.12, SHELF.z - 0.6);
         this.scene.add(jar);
       }
+      box(3.6, 0.04, 1.8, 0xb5573b, x + SHELF.x, -2.98, SHELF.z + 1.2); // 棚の前の敷物
       const title = createLabel('', { height: 0.46, bg: 'rgba(60,40,25,0.85)', color: '#fff6e5' });
       title.position.set(x + 0.6, 5.1, -2.8);
       this.scene.add(title);
@@ -165,6 +170,16 @@ export class Kitchen {
       .to(this.camera.position, move, 0)
       .to(this.controls.target, move, 0)
       .to(this.book.group.position, move, 0);
+  }
+
+  overview() {
+    this.camera.position.copy(COOK_CAMERA);
+    this.controls.target.copy(COOK_TARGET);
+  }
+
+  /** カメラの水平方向の向き。歩くキーを画面の上下左右に合わせる */
+  get azimuth() {
+    return this.controls.getAzimuthalAngle();
   }
 
   resetCamera() {

@@ -51,6 +51,8 @@ export class Animator {
   private readonly counter = createLabel('', { height: 0.36, bg: 'rgba(47,111,106,0.95)', color: '#fff' });
   private readonly result = createLabel('', { height: 0.8, bg: 'rgba(255,236,170,0.97)' });
   private whisking = false;
+  /** 材料が出てくる位置。指定がなければ棚 */
+  origin?: THREE.Vector3;
 
   constructor(private readonly kitchen: Kitchen) {
     this.stations = STATION_X.map((x) => new Station(x));
@@ -113,7 +115,8 @@ export class Animator {
     const bowl = station.vessel('bowl', event.bowl ?? 1);
     const before = event.before.bowls[bowl.number] ?? [];
     const after = event.after.bowls[bowl.number] ?? [];
-    const shelf = () => SHELF.clone().add(station.group.position).sub(new THREE.Vector3(0, COUNTER_TOP, 0));
+    const shelf = () =>
+      this.origin?.clone() ?? SHELF.clone().add(station.group.position).sub(new THREE.Vector3(0, COUNTER_TOP, 0));
     const inWorld = (vessel: Vessel, local: THREE.Vector3) =>
       local.add(vessel.group.position).add(station.group.position);
 

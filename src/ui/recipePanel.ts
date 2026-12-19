@@ -45,7 +45,7 @@ export class RecipePanel {
     else this.reveal();
   }
 
-  private show(visible: boolean) {
+  show(visible: boolean) {
     this.panel.hidden = !visible;
     this.onVisibility(visible ? this.panel.offsetLeft + this.panel.offsetWidth : 0);
     this.reveal();
