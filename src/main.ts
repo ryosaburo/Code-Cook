@@ -74,6 +74,10 @@ const cookMode: CookMode = new CookMode({
   animator,
   kitchen,
   caption,
+  // versus はこの後で作るので、使うときに読む
+  get versus() {
+    return versus;
+  },
   onRecipe: (text, title) => {
     panel.load(text);
     kitchen.book.load(text, title);
@@ -195,11 +199,15 @@ const versus: Versus = new Versus({
     const picked = RECIPES[randomIndex()];
     return { source: picked.source, inputs: (picked.inputs ?? '').split(' ').filter(Boolean).map(Number), easy };
   },
-  begin: (match) => {
+  begin: (match, team) => {
     if (cookMode.active || playMode.active) leaveKitchen();
-    return startCooking(match);
+    if (!match.free) return startCooking(match);
+    enterKitchen();
+    cookMode.start(field('cook-name'), choice('color'), team);
+    return true;
   },
-  snapshot: () => playMode.snapshot,
+  cooked: (action, mine) => cookMode.apply(action, mine),
+  snapshot: () => (cookMode.active ? cookMode.snapshot : playMode.snapshot),
   picture: () => playMode.picture,
   place: (x) => void (figure.position.x = x),
   partnerStep: (index) => playMode.partnerStep(index),
@@ -400,6 +408,7 @@ $('versus').onclick = () => versus.lobby();
 
 /** text があれば、作ったレシピを最初から再生できる状態にする */
 function stopCooking(text?: string) {
+  versus.leave();
   if (text) {
     let option = select.querySelector<HTMLOptionElement>('option[value="mine"]');
     if (!option) select.append((option = new Option('自分のレシピ', 'mine')));

@@ -5,6 +5,7 @@ import { parse } from '../chef/parser';
 import type { ChefEvent } from '../chef/types';
 import type { Animator } from '../scene/animator';
 import type { Kitchen } from '../scene/kitchen';
+import type { Versus } from './versus';
 import { describe } from './caption';
 import { colorOf } from '../scene/foods';
 import { dishImage } from '../scene/dishes';
@@ -30,7 +31,10 @@ type Options = {
   onRecipe: (source: string, title: string) => void;
   onExit: (source?: string) => void;
   status: HTMLElement;
+  versus: Versus;
 };
+
+type Step = { event: ChefEvent; source: string; title: string; mine: boolean; dish?: ReturnType<typeof judgeDish> };
 
 /** 料理人を歩かせて、操作を Chef のレシピに書き足していく */
 export class CookMode {
@@ -41,7 +45,13 @@ export class CookMode {
   private dish?: ReturnType<typeof judgeDish>;
   private events = 0;
   private held?: Held;
-  private busy = false;
+  private fetching = false;
+  private playing = false;
+  /** 送った操作の順番が決まるのを待っている */
+  private waiting = false;
+  private together = false;
+  private queue: Step[] = [];
+  private team = '';
   private spot?: Spot;
   private session = 0;
   private readonly value = Object.assign(document.createElement('input'), {
@@ -50,20 +60,24 @@ export class CookMode {
 
   constructor(private readonly options: Options) {}
 
-  start(name: string, color: string) {
+  /** team は、2人で作るときのレシピ名に使う */
+  start(cookName: string, color: string, team?: string) {
+    const label = cookName.trim() || 'ななし';
     this.active = true;
-    this.name = name.trim() || 'ななし';
+    this.name = team ?? label;
+    this.team = team ?? '';
     this.session++;
     this.actions = [];
     this.served = false;
     this.dish = undefined;
     this.events = 0;
     this.held = undefined;
-    this.busy = false;
+    this.fetching = this.playing = this.waiting = false;
+    this.queue = [];
     this.spot = undefined;
     this.options.animator.reset(titleOf(this.name));
     this.options.kitchen.overview();
-    this.options.walker.cook.appear(this.name, color);
+    this.options.walker.cook.appear(label, color);
     this.options.onRecipe(compose(this.name, [], false), titleOf(this.name));
     this.options.caption.textContent = 'WASD か矢印キーで歩きます。まずは左奥の冷蔵庫へ';
     this.options.kitchen.fridge.stock(FRIDGE_ITEMS.map(({ base, liquid }) => ({ name: base, liquid })));
@@ -83,7 +97,12 @@ export class CookMode {
   tick(delta: number) {
     if (!this.active) return;
     const spot = this.options.walker.tick(delta);
-    if (spot !== this.spot) {
+    // 2人プレイが途中で終わったら、返事を待つのをやめて1人で続ける
+    const together = this.options.versus.free;
+    const changed = together !== this.together;
+    if (changed && !together) this.waiting = false;
+    this.together = together;
+    if (spot !== this.spot || changed) {
       this.spot = spot;
       this.render();
     }
@@ -93,10 +112,38 @@ export class CookMode {
     return compose(this.name, this.actions, this.served, this.dish?.title);
   }
 
-  /** 操作を1つ足して、増えた分のイベントを再生する */
+  private get busy() {
+    return this.fetching || this.playing || this.waiting;
+  }
+
+  /** 相棒に送る、今の様子 */
+  get snapshot() {
+    const { x, z } = this.options.walker.cook.position;
+    const { held } = this;
+    return {
+      x, z,
+      turn: this.options.walker.cook.group.rotation.y,
+      progress: 0,
+      mistakes: 0,
+      held: held ? { name: held.base, value: held.value, liquid: held.liquid } : null,
+    };
+  }
+
+  /** 自分の操作。2人のときは、順番を決めてもらってから反映する */
   private act(action: Action | 'serve') {
     if (this.busy || this.served) return;
-    const { animator, walker: { cook }, caption } = this.options;
+    const { versus } = this.options;
+    if (!versus.free) return this.apply(action, true);
+    this.waiting = !versus.isHost;
+    versus.submit(action);
+    this.render();
+  }
+
+  /** 操作を1つレシピに足して、増えた分のイベントを再生の列に並べる */
+  apply(action: Action | 'serve', mine: boolean) {
+    if (!this.active) return;
+    if (mine) this.waiting = false;
+    if (this.served) return this.render();
     const actions = action === 'serve' ? this.actions : [...this.actions, action];
     const dish = action === 'serve' ? judgeDish(actions) : undefined;
     const source = compose(this.name, actions, action === 'serve', dish?.title);
@@ -107,33 +154,43 @@ export class CookMode {
       run(parse(source), (event) => events.push(event), { random });
     } catch (error) {
       // できない操作はレシピに書かない
-      caption.textContent = error instanceof Error ? error.message : String(error);
-      return;
+      if (mine) this.options.caption.textContent = error instanceof Error ? error.message : String(error);
+      return this.render();
     }
     this.actions = actions;
     this.served = action === 'serve';
     this.dish = dish;
     const event = events.slice(this.events).at(-1)!;
     this.events = events.length;
-    this.options.onRecipe(source, titleOf(this.name, dish?.title));
-    caption.textContent = describe(event);
-
-    if (this.spot && this.spot !== 'none') cook.face(...TARGETS[this.spot]);
-    animator.origin = cook.hands;
-    if (action !== 'serve' && 'item' in action) {
+    if (mine && action !== 'serve' && 'item' in action) {
       this.held = undefined;
-      cook.hold();
+      this.options.walker.cook.hold();
     }
-    cook.work();
-    this.busy = true;
+    this.queue.push({ event, source, title: titleOf(this.name, dish?.title), mine, dish });
+    if (!this.playing) this.playNext();
+    this.render();
+  }
+
+  private playNext() {
+    const step = this.queue.shift();
+    this.playing = !!step;
+    if (!step) return;
+    const { animator, versus, walker: { cook }, caption } = this.options;
+    const { event, source, title, mine, dish } = step;
+    this.options.onRecipe(source, title);
+    caption.textContent = `${mine ? '' : '相棒: '}${describe(event)}`;
+    if (mine) {
+      if (this.spot && this.spot !== 'none') cook.face(...TARGETS[this.spot]);
+      cook.work();
+    } else versus.partnerWork();
+    animator.origin = mine ? cook.hands : versus.partnerHands;
     const session = this.session;
     animator.animate(event).eventCallback('onComplete', () => {
       if (session !== this.session) return;
-      this.busy = false;
+      this.playNext();
       this.render();
       if (dish) this.celebrate(dish);
     });
-    this.render();
   }
 
   /** できた料理を図鑑に載せて見せる */
@@ -145,8 +202,15 @@ export class CookMode {
       dishImage(titleOf(this.name, title)),
       el('p', 'note', id === 'mystery' ? 'どの料理にもならない組み合わせでした' : fresh ? '新しい料理を図鑑に登録しました' : '図鑑に登録済みの料理です'),
       hudButton('図鑑を見る', showZukan),
+      ...this.againButton(),
       hudButton('閉じる', hideModal, { className: 'primary' }),
     );
+  }
+
+  private againButton() {
+    const { versus } = this.options;
+    if (!versus.free || !versus.isHost) return [];
+    return [hudButton('もう一度2人で作る', () => versus.again(), { icon: 'restart' })];
   }
 
   private render() {
@@ -158,7 +222,7 @@ export class CookMode {
 
     if (this.served) {
       title = `${this.dish!.label}ができた!`;
-      actions = [hudButton('このレシピを再生する', () => this.options.onExit(this.source), { disabled, icon: 'play', className: 'primary' })];
+      actions = [hudButton('このレシピを再生する', () => this.options.onExit(this.source), { disabled, icon: 'play', className: 'primary' }), ...this.againButton()];
     } else if (this.spot === 'fridge') {
       title = '数を決めて、材料を手に持つ';
       extra = this.value;
@@ -171,7 +235,7 @@ export class CookMode {
           }
           this.value.blur();
           const session = this.session;
-          this.busy = true;
+          this.fetching = true;
           this.held = undefined;
           cook.hold();
           cook.face(...TARGETS.fridge);
@@ -179,7 +243,7 @@ export class CookMode {
           this.render();
           this.options.kitchen.fridge.take(base, cook.hands, () => {
             if (session !== this.session) return;
-            this.busy = false;
+            this.fetching = false;
             this.held = { base, value, liquid };
             cook.hold({ name: base, value, liquid });
             caption.textContent = `${label}(${value})を持ちました。ボウルの前へ`;
@@ -210,7 +274,7 @@ export class CookMode {
       hudButton('やめる', () => this.options.onExit(), { icon: 'menu' }),
     );
     status.hidden = false;
-    const parts = actionBar(title, actions, '自由に作る');
+    const parts = actionBar(title, actions, this.options.versus.free ? `2人で自由に作る(${this.team})` : '自由に作る');
     if (extra) parts.splice(1, 0, extra);
     hud.replaceChildren(...parts);
   }

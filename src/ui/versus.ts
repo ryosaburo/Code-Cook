@@ -1,4 +1,5 @@
-// 2人で遊ぶ(対戦・協力)ための部屋づくり、相手の料理人の表示、結果
+// 2人で遊ぶ(対戦・協力・自由に作る)ための部屋づくり、相手の料理人の表示、結果
+import type { Action } from '../chef/composer';
 import { judge, PENALTY_MS, score, type Held, type Match, type Message, type Result } from '../chef/versus';
 import { Room } from '../net/room';
 import { CookFigure } from '../scene/cook';
@@ -21,7 +22,10 @@ type Options = {
   /** 協力で、自分の料理人の開始位置をずらす */
   place: (x: number) => void;
   partnerStep: (index: number) => void;
-  begin: (match: Match) => boolean;
+  /** team は2人の名前を並べたもの(部屋を作った側が先) */
+  begin: (match: Match, team: string) => boolean;
+  /** 自由に作る: 順番の決まった操作を反映する */
+  cooked: (action: Action | 'serve', mine: boolean) => void;
   snapshot: () => Snapshot;
   picture: () => Node;
   /** 対戦を抜けてメニューへ戻る */
@@ -32,6 +36,9 @@ export class Versus {
   /** 2人で料理中 */
   playing = false;
   coop = false;
+  private freeMatch = false;
+  /** こちらの準備より先に届いた操作 */
+  private early: Extract<Message, { t: 'cook' }>[] = [];
   private room?: Room;
   private hosting = false;
   private seed = 0;
@@ -72,7 +79,7 @@ export class Versus {
     };
     showModal(
       el('h2', '', '2人で遊ぶ'),
-      el('p', 'note', `対戦は、タイムにミス1回あたり${PENALTY_MS / 1000}秒を足して競います。協力は、1つのレシピを2人で作ります。`),
+      el('p', 'note', `対戦は、タイムにミス1回あたり${PENALTY_MS / 1000}秒を足して競います。協力は、1つのレシピを2人で作ります。お題なしで、2人で自由に作ることもできます。`),
       ...(message ? [el('p', 'warn', message)] : []),
       hudButton('部屋を作る', () => void this.host(), { icon: 'chef', className: 'primary' }),
       el('div', 'join', code, hudButton('参加する', join)),
@@ -130,9 +137,10 @@ export class Versus {
     if (!this.hosting) return this.waiting(title, el('p', 'note', '相手が始めるのを待っています'));
     this.waiting(
       title,
-      el('p', 'note', 'メニューで選んでいるレシピと難易度で始めます'),
+      el('p', 'note', '対戦と協力は、メニューで選んでいるレシピと難易度で始めます'),
       hudButton('対戦を始める', () => this.start(false), { icon: 'play', className: 'primary' }),
       hudButton('協力して作る', () => this.start(true), { icon: 'chef', className: 'primary' }),
+      hudButton('自由に作る', () => this.startFree(), { icon: 'edit', className: 'primary' }),
     );
   }
 
@@ -143,8 +151,50 @@ export class Versus {
     this.countdown(match);
   }
 
+  private startFree() {
+    const seed = crypto.getRandomValues(new Uint32Array(1))[0];
+    const match: Match = { source: '', inputs: [], easy: true, coop: true, free: true, seed };
+    this.room!.send({ t: 'start', ...match });
+    this.countdown(match);
+  }
+
+  /** 2人で自由に作っている */
+  get free() {
+    return this.playing && this.freeMatch;
+  }
+
+  get isHost() {
+    return this.hosting;
+  }
+
+  /** 部屋を作った側が、もう一度始める */
+  again() {
+    if (this.free && this.hosting) this.startFree();
+  }
+
+  /** 自分の操作を送る。部屋を作った側は、その場で順番が決まる */
+  submit(action: Action | 'serve') {
+    this.room?.send({ t: 'cook', seed: this.seed, by: this.hosting ? 'host' : 'guest', action });
+    if (this.hosting) this.options.cooked(action, true);
+  }
+
+  private cook({ action, by }: Extract<Message, { t: 'cook' }>) {
+    if (this.hosting) {
+      // 受け取った順に反映して、同じ順番で送り返す
+      this.room?.send({ t: 'cook', seed: this.seed, by: 'guest', action });
+      this.options.cooked(action, false);
+    } else this.options.cooked(action, by === 'guest');
+  }
+
+  /** 相棒が作業する身ぶり */
+  partnerWork() {
+    this.figure.work();
+  }
+
   private countdown(match: Match) {
     this.playing = false;
+    this.freeMatch = !!match.free;
+    this.early = [];
     this.seed = match.seed;
     this.coop = match.coop;
     this.partnerMistakes = 0;
@@ -155,12 +205,14 @@ export class Versus {
     const step = (left: number) => {
       if (round !== this.round || !this.room) return;
       if (left > 0) {
-        showModal(el('h2', '', `${this.rival.name} と${match.coop ? '協力' : '対戦'}`), el('div', 'code', String(left)));
+        showModal(el('h2', '', `${this.rival.name} と${match.free ? '自由に作る' : match.coop ? '協力' : '対戦'}`), el('div', 'code', String(left)));
         setTimeout(() => step(left - 1), 1000);
         return;
       }
       hideModal();
-      if (!this.options.begin(match)) return this.dropped('このレシピは料理できません');
+      const names = [this.options.profile().name, this.rival.name];
+      if (!this.hosting) names.reverse();
+      if (!this.options.begin(match, names.join(' & '))) return this.dropped('このレシピは料理できません');
       this.playing = true;
       this.heldKey = '';
       this.figure.appear(this.rival.name, this.rival.color);
@@ -171,6 +223,7 @@ export class Versus {
       }
       this.options.panel.hidden = false;
       this.update(0, 0);
+      for (const message of this.early.splice(0)) this.cook(message);
     };
     step(COUNTDOWN);
   }
@@ -191,6 +244,9 @@ export class Versus {
         this.figure.hold(message.held ?? undefined);
       }
       this.update(message.progress, message.mistakes);
+    } else if (message.t === 'cook' && message.seed === this.seed && this.freeMatch) {
+      if (this.playing) this.cook(message);
+      else this.early.push(message);
     } else if (message.t === 'step' && message.seed === this.seed) {
       if (this.coop) this.options.partnerStep(message.index);
     } else if (message.t === 'done' && message.seed === this.seed) {
@@ -203,6 +259,7 @@ export class Versus {
   private update(progress: number, mistakes: number) {
     this.name.textContent = this.coop ? `相棒: ${this.rival.name}` : this.rival.name;
     this.info.textContent = this.theirs ? `完成 ${clock(this.theirs.time)}・ミス ${mistakes}` : `ミス ${mistakes}`;
+    this.info.hidden = this.bar.parentElement!.hidden = this.freeMatch;
     this.bar.style.width = `${Math.round(Math.min(Math.max(progress, 0), 1) * 100)}%`;
   }
 
